@@ -1,0 +1,684 @@
+import { Request, Response } from "express";
+import User from "../models/User";
+import Payment from "../models/Payment";
+import Job from "../models/Job";
+import JobApplication from "../models/JobApplication";
+import Enrollment from "../models/Enrollment";
+import Course from "../models/Course";
+
+export const getAdminStats = async (req: Request, res: Response) => {
+  try {
+    // Get counts for each user type
+    const [totalUsers, jobSeekers, companies, students] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ userType: "jobseeker" }),
+      User.countDocuments({ userType: "agency" }),
+      User.countDocuments({ userType: "student" }),
+    ]);
+
+    const stats = [
+      {
+        label: "Total Users",
+        value: totalUsers,
+        change: 0,
+      },
+      {
+        label: "Job Seekers",
+        value: jobSeekers,
+        change: 0,
+      },
+      {
+        label: "Companies",
+        value: companies,
+        change: 0,
+      },
+      {
+        label: "Students",
+        value: students,
+        change: 0,
+      },
+    ];
+
+    res.status(200).json({
+      success: true,
+      stats,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Server Error",
+    });
+  }
+};
+
+export const getReportsAnalytics = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const now = new Date();
+    
+    // Helper to calculate start/end date for past months
+    const getPastMonthsRange = (offset: number) => {
+      const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const end = new Date(now.getFullYear(), now.getMonth() - offset + 1, 0, 23, 59, 59, 999);
+      return { start, end };
+    };
+
+    // 1. OVERVIEW STATS (Monthly Revenue, Active Users, Growth Rate, Satisfaction)
+    const currentMonthRange = getPastMonthsRange(0);
+    const lastMonthRange = getPastMonthsRange(1);
+
+    // Monthly Revenue
+    const [currentMonthPayments, lastMonthPayments] = await Promise.all([
+      Payment.find({ status: "verified", createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }).lean(),
+      Payment.find({ status: "verified", createdAt: { $gte: lastMonthRange.start, $lte: lastMonthRange.end } }).lean(),
+    ]);
+
+    const realCurrentMonthRevenue = currentMonthPayments.reduce((sum, p) => sum + p.amount, 0);
+    const realLastMonthRevenue = lastMonthPayments.reduce((sum, p) => sum + p.amount, 0);
+
+    const currentMonthRevenueVal = realCurrentMonthRevenue;
+    const lastMonthRevenueVal = realLastMonthRevenue;
+    
+    let revenueDeltaFormatted = "0.0%";
+    let revenueDelta = 0;
+    if (lastMonthRevenueVal > 0) {
+      revenueDelta = ((currentMonthRevenueVal - lastMonthRevenueVal) / lastMonthRevenueVal) * 100;
+      revenueDeltaFormatted = (revenueDelta >= 0 ? "+" : "") + revenueDelta.toFixed(1) + "%";
+    } else if (currentMonthRevenueVal > 0) {
+      revenueDeltaFormatted = "+100.0%";
+      revenueDelta = 100;
+    }
+
+    // Active Users
+    const [totalActiveUsers, lastMonthActiveUsers] = await Promise.all([
+      User.countDocuments({ status: "active" }),
+      User.countDocuments({ status: "active", createdAt: { $lt: currentMonthRange.start } }),
+    ]);
+
+    const currentActiveUsersVal = totalActiveUsers;
+    const lastMonthActiveUsersVal = lastMonthActiveUsers;
+    
+    let activeUsersDeltaFormatted = "0.0%";
+    let activeUsersDelta = 0;
+    if (lastMonthActiveUsersVal > 0) {
+      activeUsersDelta = ((currentActiveUsersVal - lastMonthActiveUsersVal) / lastMonthActiveUsersVal) * 100;
+      activeUsersDeltaFormatted = (activeUsersDelta >= 0 ? "+" : "") + activeUsersDelta.toFixed(1) + "%";
+    } else if (currentActiveUsersVal > 0) {
+      activeUsersDeltaFormatted = "+100.0%";
+      activeUsersDelta = 100;
+    }
+
+    // Growth Rate
+    const [usersCreatedThisMonth, usersCreatedLastMonth, totalUsersStartOfMonth, totalUsersStartOfLastMonth] = await Promise.all([
+      User.countDocuments({ createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }),
+      User.countDocuments({ createdAt: { $gte: lastMonthRange.start, $lte: lastMonthRange.end } }),
+      User.countDocuments({ createdAt: { $lt: currentMonthRange.start } }),
+      User.countDocuments({ createdAt: { $lt: lastMonthRange.start } }),
+    ]);
+
+    const currentGrowthRate = totalUsersStartOfMonth > 0 ? (usersCreatedThisMonth / totalUsersStartOfMonth) * 100 : 0;
+    const lastMonthGrowthRate = totalUsersStartOfLastMonth > 0 ? (usersCreatedLastMonth / totalUsersStartOfLastMonth) * 100 : 0;
+    const growthRateDelta = currentGrowthRate - lastMonthGrowthRate;
+    const growthRateDeltaFormatted = (growthRateDelta >= 0 ? "+" : "") + growthRateDelta.toFixed(1) + "%";
+
+    // Satisfaction (average of course ratings)
+    const ratingResult = await Course.aggregate([
+      { $match: { rating: { $gt: 0 } } },
+      { $group: { _id: null, avg: { $avg: "$rating" } } },
+    ]);
+    const avgCourseRating = ratingResult[0]?.avg || 0;
+    const satisfactionVal = Math.round(avgCourseRating * 20); // convert out of 5 to percentage
+
+    const overviewStats = [
+      {
+        label: "Monthly Revenue",
+        value: `$${currentMonthRevenueVal.toLocaleString()}`,
+        delta: revenueDeltaFormatted,
+        note: "vs last month",
+        icon: "TrendingUp",
+        iconBg: "bg-emerald-50",
+        iconColor: "text-emerald-500",
+        deltaColor: revenueDelta >= 0 ? "text-emerald-600" : "text-red-500",
+      },
+      {
+        label: "Active Users",
+        value: currentActiveUsersVal.toLocaleString(),
+        delta: activeUsersDeltaFormatted,
+        note: "vs last month",
+        icon: "Users",
+        iconBg: "bg-blue-50",
+        iconColor: "text-blue-600",
+        deltaColor: activeUsersDelta >= 0 ? "text-emerald-600" : "text-red-500",
+      },
+      {
+        label: "Growth Rate",
+        value: `+${Math.round(currentGrowthRate)}%`,
+        delta: growthRateDeltaFormatted,
+        note: "vs last month",
+        icon: "LineChart",
+        iconBg: "bg-blue-50",
+        iconColor: "text-blue-600",
+        deltaColor: growthRateDelta >= 0 ? "text-emerald-600" : "text-red-500",
+      },
+      {
+        label: "Satisfaction",
+        value: `${satisfactionVal}%`,
+        delta: "0.0%",
+        note: "vs last month",
+        icon: "ChartColumn",
+        iconBg: "bg-orange-50",
+        iconColor: "text-orange-500",
+        deltaColor: "text-zinc-500",
+      },
+    ];
+
+    // 2. REVENUE OVERVIEW (Past 6 Months)
+    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const revenueMonths: string[] = [];
+    const courseRevenuePoints: number[] = [];
+    const jobRevenuePoints: number[] = [];
+    const totalRevenuePoints: number[] = [];
+
+    for (let i = 5; i >= 0; i--) {
+      const range = getPastMonthsRange(i);
+      const labelDate = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      revenueMonths.push(monthNames[labelDate.getMonth()]);
+
+      const monthlyPayments = await Payment.find({
+        status: "verified",
+        createdAt: { $gte: range.start, $lte: range.end }
+      }).populate("user", "userType").lean();
+
+      let courseRev = 0;
+      let jobRev = 0;
+
+      for (const pay of monthlyPayments) {
+        const uType = (pay.user as any)?.userType;
+        if (uType === "student") {
+          courseRev += pay.amount;
+        } else if (uType === "jobseeker" || uType === "agency") {
+          jobRev += pay.amount;
+        } else {
+          courseRev += pay.amount / 2;
+          jobRev += pay.amount / 2;
+        }
+      }
+
+      courseRevenuePoints.push(courseRev);
+      jobRevenuePoints.push(jobRev);
+      totalRevenuePoints.push(courseRev + jobRev);
+    }
+
+    const revenueSeries = [
+      {
+        name: "Total Revenue",
+        color: "#4F8CFF",
+        fill: "rgba(79, 140, 255, 0.18)",
+        points: totalRevenuePoints,
+      },
+      {
+        name: "Course Revenue",
+        color: "#20C997",
+        fill: "rgba(32, 201, 151, 0.12)",
+        points: courseRevenuePoints,
+      },
+      {
+        name: "Job Revenue",
+        color: "#F59E0B",
+        fill: "rgba(245, 158, 11, 0.1)",
+        points: jobRevenuePoints,
+      },
+    ];
+
+    // 3. GROWTH TRENDS (Past 4 Weeks)
+    const weeks: string[] = ["Week 1", "Week 2", "Week 3", "Week 4"];
+    const studentGrowthPoints: number[] = [];
+    const jobseekerGrowthPoints: number[] = [];
+    const companyGrowthPoints: number[] = [];
+
+    for (let i = 3; i >= 0; i--) {
+      const targetDate = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000);
+
+      const [realStudents, realJobseekers, realCompanies] = await Promise.all([
+        User.countDocuments({ userType: "student", createdAt: { $lte: targetDate } }),
+        User.countDocuments({ userType: "jobseeker", createdAt: { $lte: targetDate } }),
+        User.countDocuments({ userType: "agency", createdAt: { $lte: targetDate } }),
+      ]);
+
+      studentGrowthPoints.push(realStudents);
+      jobseekerGrowthPoints.push(realJobseekers);
+      companyGrowthPoints.push(realCompanies);
+    }
+
+    const growthSeries = [
+      { name: "Students", color: "#4F8CFF", points: studentGrowthPoints },
+      { name: "Job Seekers", color: "#20C997", points: jobseekerGrowthPoints },
+      { name: "Companies", color: "#F59E0B", points: companyGrowthPoints },
+    ];
+
+    // 4. JOB POSTING STATUS
+    const [realActiveJobsCount, realClosedJobsCount, realPendingJobsCount, realDraftJobsCount] = await Promise.all([
+      Job.countDocuments({ status: "Active" }),
+      Job.countDocuments({ status: "Closed" }),
+      Job.countDocuments({ status: "Pending" }),
+      Job.countDocuments({ status: "Draft" }),
+    ]);
+
+    const jobPostingStatus = [
+      { label: "Active", value: realActiveJobsCount, color: "#4F8CFF" },
+      { label: "Pending", value: realPendingJobsCount, color: "#F59E0B" },
+      { label: "Closed", value: realClosedJobsCount, color: "#6B7280" },
+      { label: "Draft", value: realDraftJobsCount, color: "#EC4899" },
+    ];
+
+    // 5. COURSE ENROLLMENTS (Top course names and enrollment count)
+    const dbEnrollments = await Enrollment.aggregate([
+      { $group: { _id: "$courseId", count: { $sum: 1 } } },
+      { $sort: { count: -1 } },
+      { $limit: 5 },
+      { $lookup: { from: "courses", localField: "_id", foreignField: "_id", as: "course" } },
+      { $unwind: "$course" }
+    ]);
+
+    const courseEnrollmentsList = dbEnrollments.map(e => ({
+      label: e.course.title,
+      value: e.count
+    }));
+
+    if (courseEnrollmentsList.length < 5) {
+      const excludedIds = dbEnrollments.map(e => e._id);
+      const otherCourses = await Course.find({ _id: { $nin: excludedIds } }).limit(5 - courseEnrollmentsList.length).lean();
+      for (const c of otherCourses) {
+        courseEnrollmentsList.push({
+          label: c.title,
+          value: 0
+        });
+      }
+    }
+
+    // 6. PLATFORM USAGE DISTRIBUTION
+    const [totalStudents, totalJobseekers, totalAgencies] = await Promise.all([
+      User.countDocuments({ userType: "student", status: "active" }),
+      User.countDocuments({ userType: "jobseeker", status: "active" }),
+      User.countDocuments({ userType: "agency", status: "active" }),
+    ]);
+
+    const totalActive = totalStudents + totalJobseekers + totalAgencies;
+    let learningPortalPct = 0;
+    let jobPortalPct = 0;
+    let companyPortalPct = 0;
+
+    if (totalActive > 0) {
+      learningPortalPct = Math.round((totalStudents / totalActive) * 100);
+      jobPortalPct = Math.round((totalJobseekers / totalActive) * 100);
+      companyPortalPct = 100 - (learningPortalPct + jobPortalPct);
+    }
+
+    const platformUsage = [
+      { label: "Learning Portal", value: learningPortalPct, color: "#1EB980" },
+      { label: "Job Portal", value: jobPortalPct, color: "#4F8CFF" },
+      { label: "Company Portal", value: companyPortalPct, color: "#F59E0B" },
+    ];
+
+    // 7. TOP PERFORMING COURSES
+    const dbTopCourses = await Course.find()
+      .sort({ enrolled: -1, rating: -1 })
+      .limit(5)
+      .lean();
+
+    const totalStudentPaymentsResult = await Payment.aggregate([
+      { $lookup: { from: "users", localField: "user", foreignField: "_id", as: "userObj" } },
+      { $unwind: "$userObj" },
+      { $match: { status: "verified", "userObj.userType": "student" } },
+      { $group: { _id: null, total: { $sum: "$amount" } } }
+    ]);
+    const totalStudentRevenue = totalStudentPaymentsResult[0]?.total || 0;
+    const totalEnrollmentsCount = await Enrollment.countDocuments();
+    const revenuePerEnrollment = totalEnrollmentsCount > 0 ? totalStudentRevenue / totalEnrollmentsCount : 0;
+
+    const topCoursesList = dbTopCourses.map((c, i) => {
+      const courseEnrolled = c.enrolled || 0;
+      const courseRev = Math.round(courseEnrolled * revenuePerEnrollment);
+      return {
+        rank: i + 1,
+        name: c.title,
+        meta: `${courseEnrolled} students`,
+        revenue: `$${courseRev.toLocaleString()}`,
+        rating: c.rating ? c.rating.toFixed(1) : "0.0"
+      };
+    });
+
+    // 8. TOP HIRING COMPANIES
+    const dbTopCompanies = await Job.aggregate([
+      { $group: { _id: "$company", jobCount: { $sum: 1 }, appCount: { $sum: "$applications" } } },
+      { $sort: { jobCount: -1, appCount: -1 } },
+      { $limit: 5 }
+    ]);
+
+    const topCompaniesList = dbTopCompanies.map((comp, i) => ({
+      rank: i + 1,
+      name: comp._id,
+      jobs: `${comp.jobCount} jobs posted`,
+      applications: `${comp.appCount} applications`
+    }));
+
+    // 9. FOOTER STATS
+    const [realTotalCourses, realActiveJobs, realAvgPayResult, realCoursesCreatedThisMonth, realJobsCreatedThisMonth] = await Promise.all([
+      Course.countDocuments(),
+      Job.countDocuments({ status: "Active" }),
+      Payment.aggregate([
+        { $match: { status: "verified" } },
+        { $group: { _id: null, avg: { $avg: "$amount" } } }
+      ]),
+      Course.countDocuments({ createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }),
+      Job.countDocuments({ createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }),
+    ]);
+
+    const realAvgPay = realAvgPayResult[0]?.avg || 0;
+    const avgTxVal = Math.round(realAvgPay);
+
+    const footerStats = [
+      {
+        label: "Total Courses",
+        value: realTotalCourses.toString(),
+        note: `+${realCoursesCreatedThisMonth} this month`,
+        icon: "BookOpen",
+        iconBg: "bg-blue-50",
+        iconColor: "text-blue-600",
+      },
+      {
+        label: "Active Jobs",
+        value: realActiveJobs.toString(),
+        note: `+${realJobsCreatedThisMonth} this month`,
+        icon: "Briefcase",
+        iconBg: "bg-emerald-50",
+        iconColor: "text-emerald-600",
+      },
+      {
+        label: "Avg. Transaction",
+        value: `$${avgTxVal}`,
+        note: "From verified payments",
+        icon: "DollarSign",
+        iconBg: "bg-violet-50",
+        iconColor: "text-violet-600",
+      },
+    ];
+
+    res.status(200).json({
+      success: true,
+      data: {
+        overviewStats,
+        revenueSeries,
+        growthSeries,
+        jobPostingStatus,
+        courseEnrollments: courseEnrollmentsList,
+        platformUsage,
+        topCourses: topCoursesList,
+        topCompanies: topCompaniesList,
+        footerStats,
+        months: revenueMonths,
+        weeks,
+      }
+    });
+
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch reports and analytics data"
+    });
+  }
+};
+
+export const getPayments = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { search, type, status } = req.query as Record<string, string>;
+
+    const filter: Record<string, any> = {};
+
+    if (type) {
+      if (type === "Course") {
+        filter.type = "course";
+      } else if (type === "Assessment") {
+        filter.type = "registration";
+      }
+    }
+
+    if (status) {
+      if (status === "Completed") {
+        filter.status = "verified";
+      } else if (status === "Pending") {
+        filter.status = "pending";
+      } else if (status === "Failed") {
+        filter.status = "failed";
+      }
+    }
+
+    // Search filter
+    if (search) {
+      const matchingUsers = await User.find({
+        $or: [
+          { name: { $regex: search, $options: "i" } },
+          { email: { $regex: search, $options: "i" } },
+        ]
+      }).select("_id");
+      const userIds = matchingUsers.map(u => u._id);
+
+      const matchingCourses = await Course.find({
+        title: { $regex: search, $options: "i" }
+      }).select("_id");
+      const courseIds = matchingCourses.map(c => c._id);
+
+      filter.$or = [
+        { user: { $in: userIds } },
+        { courseId: { $in: courseIds } },
+        { utrNumber: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    const rawPayments = await Payment.find(filter)
+      .populate("user", "name email")
+      .populate("courseId", "title price")
+      .sort("-createdAt")
+      .lean();
+
+    const formattedPayments = rawPayments.map((p: any) => {
+      let item = "Jobseeker Registration Fee";
+      let coursePrice = 1000;
+      if (p.type === "course" && p.courseId) {
+        item = p.courseId.title;
+        coursePrice = p.courseId.price ?? 0;
+      }
+
+      const name = p.user?.name || "Unknown User";
+      const initials = name.split(" ").map((n: string) => n[0]).join("").toUpperCase();
+
+      let statusStr: "Completed" | "Pending" | "Failed" = "Pending";
+      if (p.status === "verified") statusStr = "Completed";
+      if (p.status === "failed") statusStr = "Failed";
+
+      const formattedDate = new Date(p.createdAt).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric"
+      });
+
+      return {
+        id: p._id.toString(),
+        transactionId: p.utrNumber,
+        receiptUrl: p.receiptUrl || "",
+        user: {
+          name,
+          email: p.user?.email || "",
+          avatar: initials
+        },
+        type: p.type === "course" ? ("Course" as const) : ("Assessment" as const),
+        item,
+        amount: p.amount,
+        coursePrice,
+        paymentMethod: p.type === "course" ? "Credit Card" : "UPI",
+        date: formattedDate,
+        status: statusStr,
+      };
+    });
+
+    // Compute Stats
+    const [allPayments, totalPending, totalFailed, totalCompleted] = await Promise.all([
+      Payment.find({ status: "verified" }).lean(),
+      Payment.countDocuments({ status: "pending" }),
+      Payment.countDocuments({ status: "failed" }),
+      Payment.countDocuments({ status: "verified" }),
+    ]);
+
+    let totalRevenue = 0;
+    let courseRevenue = 0;
+    let assessmentRevenue = 0;
+
+    for (const p of allPayments) {
+      totalRevenue += p.amount;
+      if (p.type === "course") {
+        courseRevenue += p.amount;
+      } else {
+        assessmentRevenue += p.amount;
+      }
+    }
+
+    const mainStats = [
+      {
+        label: "Total Revenue",
+        value: `₹${totalRevenue.toLocaleString()}`,
+        change: 0,
+        icon: "DollarSign",
+        iconBg: "bg-blue-50",
+        iconColor: "text-blue-600",
+      },
+      {
+        label: "Course Revenue",
+        value: `₹${courseRevenue.toLocaleString()}`,
+        change: 0,
+        icon: "BookOpen",
+        iconBg: "bg-emerald-50",
+        iconColor: "text-emerald-600",
+      },
+      {
+        label: "Assessment Revenue",
+        value: `₹${assessmentRevenue.toLocaleString()}`,
+        change: 0,
+        icon: "FileText",
+        iconBg: "bg-purple-50",
+        iconColor: "text-purple-600",
+      },
+      {
+        label: "Completed",
+        value: totalCompleted,
+        change: 0,
+        icon: "CheckCircle2",
+        iconBg: "bg-emerald-50",
+        iconColor: "text-emerald-600",
+      },
+    ];
+
+    const statusStats = [
+      { label: "Completed", count: totalCompleted, icon: "CheckCircle2", color: "text-emerald-600", bg: "bg-emerald-50" },
+      { label: "Pending", count: totalPending, icon: "Clock", color: "text-amber-500", bg: "bg-amber-50" },
+      { label: "Failed", count: totalFailed, icon: "XCircle", color: "text-red-500", bg: "bg-red-50" },
+    ];
+
+    res.status(200).json({
+      success: true,
+      payments: formattedPayments,
+      stats: {
+        mainStats,
+        statusStats,
+        revenueData: [
+          {
+            label: "Course Revenue",
+            amount: courseRevenue,
+            percentage: totalRevenue > 0 ? parseFloat(((courseRevenue / totalRevenue) * 100).toFixed(1)) : 0,
+            icon: "BookOpen",
+            color: "bg-emerald-500",
+            iconColor: "text-emerald-600",
+            iconBg: "bg-emerald-50",
+          },
+          {
+            label: "Assessment Revenue",
+            amount: assessmentRevenue,
+            percentage: totalRevenue > 0 ? parseFloat(((assessmentRevenue / totalRevenue) * 100).toFixed(1)) : 0,
+            icon: "FileText",
+            color: "bg-purple-500",
+            iconColor: "text-purple-600",
+            iconBg: "bg-purple-50",
+          }
+        ]
+      }
+    });
+
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch payments data"
+    });
+  }
+};
+
+export const updatePaymentStatus = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    if (!["verified", "failed"].includes(status)) {
+      res.status(400).json({ success: false, message: "Invalid status value" });
+      return;
+    }
+
+    const payment = await Payment.findById(id);
+    if (!payment) {
+      res.status(404).json({ success: false, message: "Payment not found" });
+      return;
+    }
+
+    payment.status = status;
+    await payment.save();
+
+    // If verified and type is course, enroll student
+    if (status === "verified" && payment.type === "course" && payment.courseId) {
+      const Enrollment = require("../models/Enrollment").default;
+      const Course = require("../models/Course").default;
+
+      // Upsert enrollment
+      await Enrollment.findOneAndUpdate(
+        { courseId: payment.courseId, studentId: payment.user },
+        { 
+          courseId: payment.courseId, 
+          studentId: payment.user, 
+          enrolledDate: new Date(),
+          status: "On Track"
+        },
+        { upsert: true, new: true }
+      );
+
+      // Increment course enrolled count
+      const course = await Course.findByIdAndUpdate(payment.courseId, {
+        $inc: { enrolled: 1 }
+      });
+
+      // Log student activity
+      const StudentActivity = require("../models/StudentActivity").default;
+      await StudentActivity.create({
+        studentId: payment.user,
+        text: `Approved enrollment in ${course ? course.title : "Course"}.`
+      });
+    }
+
+    res.json({
+      success: true,
+      message: `Payment status updated to ${status} successfully.`,
+      payment
+    });
+
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update payment status"
+    });
+  }
+};
+

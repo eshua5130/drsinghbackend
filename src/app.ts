@@ -1,0 +1,42 @@
+import express, { Application, Request, Response } from "express";
+import cors from "cors";
+import cookieParser from "cookie-parser";
+import authRoutes   from "./routes/authRoutes";
+import adminRoutes  from "./routes/adminRoutes";
+import jobRoutes    from "./routes/jobRoutes";
+import courseRoutes from "./routes/courseRoutes";
+import skillRoutes  from "./routes/skillRoutes";
+import agencyRoutes    from "./routes/agencyRoutes";
+import jobseekerRoutes from "./routes/jobseekerRoutes";
+import studentRoutes from "./routes/studentRoutes";
+
+const app: Application = express();
+
+
+app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3001" || "http://localhost:3001", credentials: true }));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+app.use(cookieParser());
+
+// Routes
+app.use("/api/auth",   authRoutes);
+app.use("/api/admin",  adminRoutes);
+app.use("/api/admin/jobs",    jobRoutes);
+app.use("/api/admin/courses", courseRoutes);
+app.use("/api/admin/skills",  skillRoutes);
+app.use("/api/agency",    agencyRoutes);
+app.use("/api/jobseeker", jobseekerRoutes);
+app.use("/api/student",   studentRoutes);
+
+
+// Health check
+app.get("/api/health", (_req: Request, res: Response) => {
+  res.json({ success: true, message: "SDTech API is running" });
+});
+
+// 404 fallback
+app.use((_req: Request, res: Response) => {
+  res.status(404).json({ success: false, message: "Route not found" });
+});
+
+export default app;
