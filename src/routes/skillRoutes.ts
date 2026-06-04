@@ -11,6 +11,9 @@ import {
   updateQuestion,
   deleteQuestion,
   getTestResults,
+  assignSkillTest,
+  getAssignedTests,
+  approveRetake,
 } from "../controllers/skill/skillController";
 import { protect, requireRole, requirePermission } from "../middleware/auth";
 
@@ -22,6 +25,12 @@ const guard = requirePermission("Skill Assessment");
 
 router.get("/stats", guard, getSkillStats);
 router.get("/",      guard, getSkillTests);
+
+// Assignments — MUST be before /:id to prevent "assignments" being captured as an ID param
+router.post("/assign", guard, assignSkillTest);
+router.get("/assignments", guard, getAssignedTests);
+router.post("/assignments/:id/approve-retake", guard, approveRetake);
+
 router.get("/:id",   guard, getSkillTestById);
 
 router.post("/",     guard, createSkillTest);

@@ -5,6 +5,7 @@ import Job from "../models/Job";
 import JobApplication from "../models/JobApplication";
 import Enrollment from "../models/Enrollment";
 import Course from "../models/Course";
+import Internship from "../models/Internship";
 
 export const getAdminStats = async (req: Request, res: Response) => {
   try {
@@ -131,7 +132,7 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
     const overviewStats = [
       {
         label: "Monthly Revenue",
-        value: `$${currentMonthRevenueVal.toLocaleString()}`,
+        value: `₹${currentMonthRevenueVal.toLocaleString()}`,
         delta: revenueDeltaFormatted,
         note: "vs last month",
         icon: "TrendingUp",
@@ -439,6 +440,8 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         filter.type = "course";
       } else if (type === "Assessment") {
         filter.type = "registration";
+      } else if (type === "Internship") {
+        filter.type = "internship";
       }
     }
 
@@ -467,9 +470,15 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       }).select("_id");
       const courseIds = matchingCourses.map(c => c._id);
 
+      const matchingInternships = await Internship.find({
+        title: { $regex: search, $options: "i" }
+      }).select("_id");
+      const internshipIds = matchingInternships.map(i => i._id);
+
       filter.$or = [
         { user: { $in: userIds } },
         { courseId: { $in: courseIds } },
+        { internshipId: { $in: internshipIds } },
         { utrNumber: { $regex: search, $options: "i" } },
       ];
     }
@@ -477,6 +486,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
     const rawPayments = await Payment.find(filter)
       .populate("user", "name email")
       .populate("courseId", "title price")
+      .populate("internshipId", "title fee")
       .sort("-createdAt")
       .lean();
 
@@ -486,6 +496,9 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       if (p.type === "course" && p.courseId) {
         item = p.courseId.title;
         coursePrice = p.courseId.price ?? 0;
+      } else if (p.type === "internship" && p.internshipId) {
+        item = p.internshipId.title;
+        coursePrice = p.internshipId.fee ?? 0;
       }
 
       const name = p.user?.name || "Unknown User";
@@ -510,7 +523,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
           email: p.user?.email || "",
           avatar: initials
         },
-        type: p.type === "course" ? ("Course" as const) : ("Assessment" as const),
+        type: p.type === "course" ? ("Course" as const) : (p.type === "internship" ? ("Internship" as const) : ("Assessment" as const)),
         item,
         amount: p.amount,
         coursePrice,
@@ -668,6 +681,22 @@ export const updatePaymentStatus = async (req: Request, res: Response): Promise<
       });
     }
 
+    // If verified and type is internship, approve registration
+    if (status === "verified" && payment.type === "internship" && (payment as any).internshipId) {
+      const InternshipApplication = require("../models/InternshipApplication").default;
+      await InternshipApplication.findOneAndUpdate(
+        { internshipId: (payment as any).internshipId, studentId: payment.user },
+        { status: "Registered", paymentId: payment._id }
+      );
+
+      // Log student activity
+      const StudentActivity = require("../models/StudentActivity").default;
+      await StudentActivity.create({
+        studentId: payment.user,
+        text: `Approved registration payment for internship.`
+      });
+    }
+
     res.json({
       success: true,
       message: `Payment status updated to ${status} successfully.`,
@@ -678,6 +707,124 @@ export const updatePaymentStatus = async (req: Request, res: Response): Promise<
     res.status(500).json({
       success: false,
       message: error.message || "Failed to update payment status"
+    });
+  }
+};
+
+export const getAdminDashboard = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const now = new Date();
+    const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+    // 1. Overview Stats & Growth
+    const [
+      totalUsers,
+      usersBeforeThisMonth,
+      activeJobs,
+      activeJobsBeforeThisMonth,
+      totalCourses,
+      coursesBeforeThisMonth,
+      totalCompanies,
+      companiesBeforeThisMonth
+    ] = await Promise.all([
+      User.countDocuments(),
+      User.countDocuments({ createdAt: { $lt: startOfThisMonth } }),
+      Job.countDocuments({ status: "Active" }),
+      Job.countDocuments({ status: "Active", createdAt: { $lt: startOfThisMonth } }),
+      Course.countDocuments(),
+      Course.countDocuments({ createdAt: { $lt: startOfThisMonth } }),
+      User.countDocuments({ userType: "agency" }),
+      User.countDocuments({ userType: "agency", createdAt: { $lt: startOfThisMonth } }),
+    ]);
+
+    const usersThisMonth = totalUsers - usersBeforeThisMonth;
+    const activeJobsThisMonth = activeJobs - activeJobsBeforeThisMonth;
+    const coursesThisMonth = totalCourses - coursesBeforeThisMonth;
+    const companiesThisMonth = totalCompanies - companiesBeforeThisMonth;
+
+    const calculateGrowth = (thisMonth: number, beforeThisMonth: number): number => {
+      if (beforeThisMonth === 0) {
+        return thisMonth > 0 ? 100 : 0;
+      }
+      return parseFloat(((thisMonth / beforeThisMonth) * 100).toFixed(1));
+    };
+
+    const stats = [
+      {
+        label: "Total Users",
+        value: totalUsers,
+        change: calculateGrowth(usersThisMonth, usersBeforeThisMonth),
+      },
+      {
+        label: "Active Jobs",
+        value: activeJobs,
+        change: calculateGrowth(activeJobsThisMonth, activeJobsBeforeThisMonth),
+      },
+      {
+        label: "Total Courses",
+        value: totalCourses,
+        change: calculateGrowth(coursesThisMonth, coursesBeforeThisMonth),
+      },
+      {
+        label: "Companies",
+        value: totalCompanies,
+        change: calculateGrowth(companiesThisMonth, companiesBeforeThisMonth),
+      },
+    ];
+
+    // 2. Today's Summary
+    const [
+      newUsersToday,
+      newJobsToday,
+      applicationsToday,
+      enrollmentsToday
+    ] = await Promise.all([
+      User.countDocuments({ createdAt: { $gte: startOfToday } }),
+      Job.countDocuments({ createdAt: { $gte: startOfToday } }),
+      JobApplication.countDocuments({ createdAt: { $gte: startOfToday } }),
+      Enrollment.countDocuments({ enrolledDate: { $gte: startOfToday } }),
+    ]);
+
+    const todaySummary = [
+      { label: "New Users", value: newUsersToday },
+      { label: "New Jobs", value: newJobsToday },
+      { label: "Applications", value: applicationsToday },
+      { label: "Course Enrollments", value: enrollmentsToday },
+    ];
+
+    // 3. Recent Applications (limit 4)
+    const recentApps = await JobApplication.find()
+      .sort({ appliedDate: -1 })
+      .limit(4)
+      .populate("jobId", "title company")
+      .lean();
+
+    const recentApplications = recentApps.map((app: any) => {
+      let roleDisplay = app.role || "Applicant";
+      if (app.jobId) {
+        const jobTitle = app.jobId.title || "Job";
+        const companyName = app.jobId.company || "Company";
+        roleDisplay = `${jobTitle} at ${companyName}`;
+      }
+      return {
+        _id: app._id.toString(),
+        name: app.applicantName,
+        role: roleDisplay,
+        appliedDate: app.appliedDate || app.createdAt,
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      stats,
+      todaySummary,
+      recentApplications,
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch dashboard data",
     });
   }
 };

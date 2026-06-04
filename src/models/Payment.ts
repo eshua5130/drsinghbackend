@@ -1,7 +1,7 @@
 import mongoose, { Document, Schema } from "mongoose";
 
 export type PaymentStatus = "pending" | "verified" | "failed";
-export type PaymentType = "registration" | "course";
+export type PaymentType = "registration" | "course" | "internship";
 
 export interface IPayment extends Document {
   user: mongoose.Types.ObjectId;
@@ -11,6 +11,7 @@ export interface IPayment extends Document {
   status: PaymentStatus;
   type: PaymentType;
   courseId?: mongoose.Types.ObjectId;
+  internshipId?: mongoose.Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -22,8 +23,9 @@ const PaymentSchema = new Schema<IPayment>(
     utrNumber:  { type: String, required: true, trim: true },
     receiptUrl: { type: String },
     status:     { type: String, enum: ["pending", "verified", "failed"], default: "pending" },
-    type:       { type: String, enum: ["registration", "course"], default: "registration" },
+    type:       { type: String, enum: ["registration", "course", "internship"], default: "registration" },
     courseId:   { type: Schema.Types.ObjectId, ref: "Course", default: null },
+    internshipId: { type: Schema.Types.ObjectId, ref: "Internship", default: null },
   },
   { timestamps: true }
 );

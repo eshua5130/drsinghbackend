@@ -35,7 +35,7 @@ import {
 
 const router = Router();
 
-router.use(protect, requireRole("jobseeker"));
+router.use(protect, requireRole("jobseeker", "student"));
 
 router.get("/registration", getRegistrationStatus);
 router.post("/registration/send-otp", sendMobileOtp);

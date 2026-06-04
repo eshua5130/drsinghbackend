@@ -2,6 +2,9 @@ import { Response as ExpressResponse } from "express";
 import SkillTest from "../../models/SkillTest";
 import SkillQuestion from "../../models/SkillQuestion";
 import SkillResult from "../../models/SkillResult";
+import AssignedTest from "../../models/AssignedTest";
+import User from "../../models/User";
+import Enrollment from "../../models/Enrollment";
 import { AuthRequest } from "../../types";
 
 const serialize = (doc: any) => ({ ...doc, _id: doc._id.toString() });
@@ -255,5 +258,140 @@ export const getTestResults = async (req: AuthRequest, res: ExpressResponse): Pr
     });
   } catch (error) {
     res.status(500).json({ success: false, message: "Failed to fetch results" });
+  }
+};
+
+// ─── Skill Test Assignment (Admin) ───────────────────────────────────────────
+
+export const assignSkillTest = async (req: AuthRequest, res: ExpressResponse): Promise<void> => {
+  try {
+    const { studentId, testId } = req.body;
+
+    if (!studentId || !testId) {
+      res.status(400).json({ success: false, message: "studentId and testId are required" });
+      return;
+    }
+
+    // Check student
+    const student = await User.findById(studentId);
+    if (!student || student.userType !== "student") {
+      res.status(404).json({ success: false, message: "Student not found" });
+      return;
+    }
+
+    // Check test
+    const test = await SkillTest.findById(testId);
+    if (!test) {
+      res.status(404).json({ success: false, message: "Skill test not found" });
+      return;
+    }
+
+    // Check course enrollment
+    const isEnrolled = await Enrollment.exists({ courseId: test.course, studentId });
+    if (!isEnrolled) {
+      res.status(400).json({ success: false, message: "Student is not enrolled in the course associated with this test" });
+      return;
+    }
+
+    // Check if already assigned
+    const existingAssignment = await AssignedTest.findOne({ testId, studentId });
+    if (existingAssignment) {
+      res.status(400).json({ success: false, message: "This test is already assigned to the student" });
+      return;
+    }
+
+    // Create assignment
+    const assignment = await AssignedTest.create({
+      testId,
+      studentId,
+      courseId: test.course,
+      status: "Assigned"
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Skill test assigned successfully",
+      assignment
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to assign skill test" });
+  }
+};
+
+export const getAssignedTests = async (req: AuthRequest, res: ExpressResponse): Promise<void> => {
+  try {
+    const { studentId, retakeRequested } = req.query;
+
+    const filter: any = {};
+    if (studentId && studentId !== "undefined" && studentId !== "") {
+      filter.studentId = studentId;
+    }
+    if (retakeRequested === "true") {
+      filter.retakeRequested = true;
+    }
+
+    if (!filter.studentId && !filter.retakeRequested) {
+      res.status(400).json({ success: false, message: "Either studentId or retakeRequested=true is required" });
+      return;
+    }
+
+    const assignments = await AssignedTest.find(filter)
+      .populate("testId")
+      .populate("courseId", "title")
+      .populate("studentId", "name email")
+      .populate("resultId")
+      .lean();
+
+    res.json({
+      success: true,
+      assignments: assignments.map((a: any) => ({
+        ...a,
+        _id: a._id.toString(),
+        testId: a.testId?._id?.toString() ?? "",
+        testTitle: a.testId?.title ?? "Unknown Test",
+        duration: a.testId?.duration ?? "60 minutes",
+        passingScore: a.testId?.passingScore ?? 70,
+        courseName: a.courseId?.title ?? "Unknown Course",
+        studentName: a.studentId?.name ?? "Unknown Student",
+        studentEmail: a.studentId?.email ?? "—",
+        result: a.resultId ? {
+          ...a.resultId,
+          _id: a.resultId._id.toString()
+        } : null
+      }))
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch assignments" });
+  }
+};
+
+export const approveRetake = async (req: AuthRequest, res: ExpressResponse): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    const assignment = await AssignedTest.findById(id);
+    if (!assignment) {
+      res.status(404).json({ success: false, message: "Assigned test not found" });
+      return;
+    }
+
+    if (!assignment.retakeRequested) {
+      res.status(400).json({ success: false, message: "Retake is not requested for this test" });
+      return;
+    }
+
+    // Reset status to Assigned, clear completedAt and resultId, and set retakeRequested to false
+    assignment.status = "Assigned";
+    assignment.completedAt = undefined;
+    assignment.resultId = undefined;
+    assignment.retakeRequested = false;
+    await assignment.save();
+
+    res.json({
+      success: true,
+      message: "Retake request approved successfully. The test is now re-assigned."
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to approve retake" });
   }
 };

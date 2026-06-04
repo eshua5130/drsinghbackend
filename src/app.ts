@@ -9,6 +9,9 @@ import skillRoutes  from "./routes/skillRoutes";
 import agencyRoutes    from "./routes/agencyRoutes";
 import jobseekerRoutes from "./routes/jobseekerRoutes";
 import studentRoutes from "./routes/studentRoutes";
+import certificateRoutes from "./routes/certificateRoutes";
+import internshipRoutes from "./routes/internshipRoutes";
+import categoryRoutes from "./routes/categoryRoutes";
 
 const app: Application = express();
 
@@ -24,9 +27,12 @@ app.use("/api/admin",  adminRoutes);
 app.use("/api/admin/jobs",    jobRoutes);
 app.use("/api/admin/courses", courseRoutes);
 app.use("/api/admin/skills",  skillRoutes);
+app.use("/api/admin/certificates", certificateRoutes);
 app.use("/api/agency",    agencyRoutes);
 app.use("/api/jobseeker", jobseekerRoutes);
 app.use("/api/student",   studentRoutes);
+app.use("/api/internships", internshipRoutes);
+app.use("/api/categories", categoryRoutes);
 
 
 // Health check

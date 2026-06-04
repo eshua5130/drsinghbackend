@@ -8,7 +8,16 @@ import {
   getStudentEnrollments,
   completeStudentLesson,
   accessStudentLesson,
-  getStudentActivities
+  getStudentActivities,
+  getLessonQuestions,
+  submitAssessment,
+  getStudentAssignedTests,
+  getStudentAssignedTestById,
+  getStudentAssignedTestQuestions,
+  submitStudentAssignedTest,
+  requestRetake,
+  getStudentCertificates,
+  getStudentDashboard,
 } from "../controllers/studentController";
 import { upload } from "../middleware/upload";
 
@@ -17,6 +26,7 @@ const router = Router();
 // Both students and jobseekers are allowed to enroll/checkout courses
 router.use(protect, requireRole("student", "jobseeker"));
 
+router.get("/dashboard", getStudentDashboard);
 router.get("/enrollments", getStudentEnrollments);
 router.get("/activities", getStudentActivities);
 router.get("/courses", getStudentCourses);
@@ -27,4 +37,19 @@ router.post("/courses/:id/checkout", upload.fields([{ name: "receipt", maxCount:
 router.post("/courses/:id/lessons/:lessonId/complete", completeStudentLesson);
 router.post("/courses/:id/lessons/:lessonId/access", accessStudentLesson);
 
+// Assessment routes
+router.get("/courses/:id/lessons/:lessonId/questions", getLessonQuestions);
+router.post("/courses/:id/lessons/:lessonId/submit", submitAssessment);
+
+// Skill Test routes
+router.get("/assigned-tests", getStudentAssignedTests);
+router.get("/assigned-tests/:id", getStudentAssignedTestById);
+router.get("/assigned-tests/:id/questions", getStudentAssignedTestQuestions);
+router.post("/assigned-tests/:id/submit", submitStudentAssignedTest);
+router.post("/assigned-tests/:id/request-retake", requestRetake);
+
+// Certificate routes
+router.get("/certificates", getStudentCertificates);
+
 export default router;
+

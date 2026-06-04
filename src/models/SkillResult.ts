@@ -9,6 +9,7 @@ export interface ISkillResult extends Document {
   totalQuestions: number;
   duration: string; // Time taken
   status: "Passed" | "Failed";
+  violations?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,6 +24,7 @@ const skillResultSchema = new Schema<ISkillResult>(
     totalQuestions: { type: Number, required: true },
     duration:       { type: String, default: "" },
     status:         { type: String, enum: ["Passed", "Failed"], required: true },
+    violations:     { type: Number, default: 0 },
   },
   { timestamps: true }
 );

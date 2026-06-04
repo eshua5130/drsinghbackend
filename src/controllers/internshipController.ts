@@ -1,0 +1,805 @@
+import { Response } from "express";
+import { AuthRequest } from "../types";
+import Internship from "../models/Internship";
+import InternshipApplication from "../models/InternshipApplication";
+import Payment from "../models/Payment";
+import AgencyProfile from "../models/AgencyProfile";
+import Job from "../models/Job";
+import User from "../models/User";
+import JobseekerProfile from "../models/JobseekerProfile";
+import { maybeUpload } from "./jobseeker/helpers";
+
+// ─── Agency Operations ────────────────────────────────────────────────────────
+
+export const createAgencyInternship = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { title, location, category, description, stipend, duration, skills, requirements, perks } = req.body;
+
+    const agencyProfile = await AgencyProfile.findOne({ user: req.user!.id });
+    if (!agencyProfile) {
+      res.status(404).json({ success: false, message: "Agency profile not found" });
+      return;
+    }
+
+    const dbUser = await User.findById(req.user!.id).select("directJobpost").lean();
+    const directJobpost = dbUser?.directJobpost ?? false;
+
+    const internship = await Internship.create({
+      title,
+      company: agencyProfile.companyName,
+      location,
+      category,
+      description,
+      stipend,
+      duration,
+      skills: Array.isArray(skills) ? skills : [],
+      requirements: Array.isArray(requirements) ? requirements : [],
+      perks: Array.isArray(perks) ? perks : [],
+      status: directJobpost ? "Active" : "Pending",
+      postedBy: req.user!.id,
+      organization: agencyProfile._id,
+      isDirectPost: directJobpost,
+    });
+
+    res.status(201).json({ 
+      success: true, 
+      message: directJobpost ? "Internship posted successfully." : "Internship posted and awaiting admin approval.", 
+      internship 
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to create internship" });
+  }
+};
+
+export const getAgencyInternships = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const internships = await Internship.find({ postedBy: req.user!.id })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({ success: true, internships });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch internships" });
+  }
+};
+
+export const getAgencyInternshipApplications = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { internshipId } = req.params;
+
+    // Verify ownership
+    const internship = await Internship.findOne({ _id: internshipId, postedBy: req.user!.id });
+    if (!internship) {
+      res.status(404).json({ success: false, message: "Internship not found or unauthorized" });
+      return;
+    }
+
+    const applications = await InternshipApplication.find({ internshipId })
+      .populate("studentId", "name email phone")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({ success: true, applications });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch applications" });
+  }
+};
+
+export const updateAgencyApplicationStatus = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { appId } = req.params;
+    const { status } = req.body;
+
+    if (!["Shortlisted", "Rejected"].includes(status)) {
+      res.status(400).json({ success: false, message: "Invalid application status value" });
+      return;
+    }
+
+    const application = await InternshipApplication.findById(appId);
+    if (!application) {
+      res.status(404).json({ success: false, message: "Application not found" });
+      return;
+    }
+
+    // Verify ownership of the internship
+    const internship = await Internship.findOne({ _id: application.internshipId, postedBy: req.user!.id });
+    if (!internship) {
+      res.status(403).json({ success: false, message: "Unauthorized operation" });
+      return;
+    }
+
+    application.status = status as any;
+    await application.save();
+
+    res.json({ success: true, message: `Application status updated to ${status}.`, application });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to update application status" });
+  }
+};
+
+// ─── Admin Operations ─────────────────────────────────────────────────────────
+
+export const getAdminInternships = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const internships = await Internship.find()
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Query Jobs collection where jobType is Internship
+    const jobsAsInternships = await Job.find({ jobType: "Internship" })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const mappedJobs = jobsAsInternships.map(j => ({
+      _id: j._id,
+      title: j.title,
+      company: j.company,
+      location: j.location,
+      category: j.category,
+      description: j.description,
+      stipend: j.salary || "Not Specified",
+      duration: j.experience || "3-6 Months",
+      skills: j.skills || [],
+      requirements: j.requirements || [],
+      perks: j.benefits || [],
+      fee: 0,
+      status: j.status,
+      postedBy: j.postedBy,
+      organization: j.organization,
+      createdAt: j.createdAt,
+      updatedAt: j.updatedAt,
+    }));
+
+    const combined = [...internships, ...mappedJobs].sort((a, b) => {
+      const timeA = new Date(a.createdAt).getTime();
+      const timeB = new Date(b.createdAt).getTime();
+      return timeB - timeA;
+    });
+
+    res.json({ success: true, internships: combined });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch internships" });
+  }
+};
+
+export const approveInternship = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { fee } = req.body;
+
+    const internship = await Internship.findById(id);
+    if (!internship) {
+      res.status(404).json({ success: false, message: "Internship not found" });
+      return;
+    }
+
+    internship.status = "Active";
+    internship.fee = typeof fee === "number" ? fee : 0;
+    await internship.save();
+
+    res.json({ success: true, message: "Internship approved successfully.", internship });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to approve internship" });
+  }
+};
+
+export const getAdminWaiverRequests = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const applications = await InternshipApplication.find({
+      "waiverRequest.requested": true,
+      "waiverRequest.status": "Pending"
+    })
+      .populate("studentId", "name email phone")
+      .sort({ updatedAt: -1 })
+      .lean();
+
+    const populatedApps = await Promise.all(applications.map(async (app) => {
+      let internship = await Internship.findById(app.internshipId).select("title company fee").lean();
+      if (!internship) {
+        const job = await Job.findById(app.internshipId).select("title company").lean();
+        if (job) {
+          internship = {
+            _id: job._id,
+            title: job.title,
+            company: job.company,
+            fee: 0
+          } as any;
+        }
+      }
+      return {
+        ...app,
+        internshipId: internship || app.internshipId
+      };
+    }));
+
+    res.json({ success: true, applications: populatedApps });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch waiver requests" });
+  }
+};
+
+export const decideWaiverRequest = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { appId } = req.params;
+    const { action, reducedFee, adminComments } = req.body;
+
+    if (!["approve", "reject"].includes(action)) {
+      res.status(400).json({ success: false, message: "Invalid action value" });
+      return;
+    }
+
+    const application = await InternshipApplication.findById(appId);
+    if (!application) {
+      res.status(404).json({ success: false, message: "Application not found" });
+      return;
+    }
+
+    if (action === "approve") {
+      const reduction = typeof reducedFee === "number" ? Math.max(0, reducedFee) : 0;
+      application.finalFee = reduction;
+      application.waiverRequest = {
+        requested: true,
+        reason: application.waiverRequest?.reason ?? "",
+        status: "Approved",
+        requestedAt: application.waiverRequest?.requestedAt,
+        reviewedAt: new Date(),
+        reducedFee: reduction,
+        adminComments: adminComments ?? "",
+      };
+
+      if (reduction === 0) {
+        application.status = "Registered"; // Free/fully waived registration is directly Registered
+      } else {
+        application.status = "Pending Payment"; // Student still needs to pay the reduced fee
+      }
+    } else {
+      application.finalFee = application.originalFee;
+      application.waiverRequest = {
+        requested: true,
+        reason: application.waiverRequest?.reason ?? "",
+        status: "Rejected",
+        requestedAt: application.waiverRequest?.requestedAt,
+        reviewedAt: new Date(),
+        reducedFee: 0,
+        adminComments: adminComments ?? "",
+      };
+      application.status = "Pending Payment";
+    }
+
+    await application.save();
+
+    res.json({ success: true, message: `Waiver request ${action}d successfully.`, application });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to decide waiver request" });
+  }
+};
+
+// ─── Student Operations ───────────────────────────────────────────────────────
+
+export const getStudentInternships = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { search, location, category } = req.query as Record<string, string>;
+    const filter: Record<string, any> = { status: "Active" };
+
+    if (location && location !== "all") {
+      filter.location = { $regex: location, $options: "i" };
+    }
+    if (category && category !== "all") {
+      filter.category = { $regex: category, $options: "i" };
+    }
+    if (search) {
+      filter.$or = [
+        { title: { $regex: search, $options: "i" } },
+        { company: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    const internships = await Internship.find(filter)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    // Query Jobs collection where jobType is Internship
+    const jobFilter: Record<string, any> = { jobType: "Internship", status: "Active" };
+    if (location && location !== "all") {
+      jobFilter.location = { $regex: location, $options: "i" };
+    }
+    if (category && category !== "all") {
+      jobFilter.category = { $regex: category, $options: "i" };
+    }
+    if (search) {
+      jobFilter.$or = [
+        { title: { $regex: search, $options: "i" } },
+        { company: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    const jobsAsInternships = await Job.find(jobFilter)
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const mappedJobs = jobsAsInternships.map(j => {
+      const companyVal = j.isDirectPost ? j.company : undefined;
+      return {
+        _id: j._id,
+        title: j.title,
+        ...(companyVal !== undefined && { company: companyVal }),
+        location: j.location,
+        category: j.category,
+        description: j.description,
+        stipend: j.salary || "Not Specified",
+        duration: j.experience || "3-6 Months",
+        skills: j.skills || [],
+        requirements: j.requirements || [],
+        perks: j.benefits || [],
+        fee: 0, // Jobs are free
+        status: j.status,
+        postedBy: j.postedBy,
+        organization: j.organization,
+        isDirectPost: j.isDirectPost,
+        createdAt: j.createdAt,
+        updatedAt: j.updatedAt,
+      };
+    });
+
+    const sanitisedInternships = internships.map((i: any) => {
+      const copy = { ...i };
+      if (!copy.isDirectPost) {
+        delete copy.company;
+      }
+      return copy;
+    });
+
+    const combined = [...sanitisedInternships, ...mappedJobs].sort((a, b) => {
+      const timeA = new Date(a.createdAt).getTime();
+      const timeB = new Date(b.createdAt).getTime();
+      return timeB - timeA;
+    });
+
+    res.json({ success: true, internships: combined });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch internships" });
+  }
+};
+
+export const getStudentInternshipById = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    let internship = await Internship.findOne({ _id: id, status: "Active" }).lean();
+    if (!internship) {
+      const job = await Job.findOne({ _id: id, jobType: "Internship", status: "Active" }).lean();
+      if (job) {
+        internship = {
+          _id: job._id,
+          title: job.title,
+          company: job.company,
+          location: job.location,
+          category: job.category,
+          description: job.description,
+          stipend: job.salary || "Not Specified",
+          duration: job.experience || "3-6 Months",
+          skills: job.skills || [],
+          requirements: job.requirements || [],
+          perks: job.benefits || [],
+          fee: 0,
+          status: job.status,
+          postedBy: job.postedBy,
+          organization: job.organization,
+          isDirectPost: job.isDirectPost,
+          createdAt: job.createdAt,
+          updatedAt: job.updatedAt,
+        } as any;
+      }
+    }
+
+    if (!internship) {
+      res.status(404).json({ success: false, message: "Internship not found or not active" });
+      return;
+    }
+
+    // Sanitise company name if not direct post
+    if (!internship.isDirectPost) {
+      delete (internship as any).company;
+    }
+
+    // Check if student already applied
+    const application = await InternshipApplication.findOne({
+      internshipId: id,
+      studentId: req.user!.id
+    }).lean();
+
+    res.json({ success: true, internship, applied: !!application, application });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch internship details" });
+  }
+};
+
+export const getStudentAppliedInternships = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const applications = await InternshipApplication.find({ studentId: req.user!.id })
+      .populate("paymentId")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const populatedApps = await Promise.all(applications.map(async (app) => {
+      let internship = await Internship.findById(app.internshipId).lean();
+      if (!internship) {
+        const job = await Job.findById(app.internshipId).lean();
+        if (job) {
+          internship = {
+            _id: job._id,
+            title: job.title,
+            company: job.company,
+            location: job.location,
+            category: job.category,
+            description: job.description,
+            stipend: job.salary || "Not Specified",
+            duration: job.experience || "3-6 Months",
+            skills: job.skills || [],
+            requirements: job.requirements || [],
+            perks: job.benefits || [],
+            fee: 0,
+            status: job.status,
+            postedBy: job.postedBy,
+            organization: job.organization,
+            isDirectPost: job.isDirectPost,
+            createdAt: job.createdAt,
+            updatedAt: job.updatedAt,
+          } as any;
+        }
+      }
+
+      // Sanitise company name if not direct post
+      if (internship && !internship.isDirectPost) {
+        delete (internship as any).company;
+      }
+
+      return {
+        ...app,
+        internshipId: internship || app.internshipId
+      };
+    }));
+
+    res.json({ success: true, applications: populatedApps });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch applied internships" });
+  }
+};
+
+export const applyInternship = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { resumeUrl, coverLetter } = req.body;
+
+    let internship = await Internship.findOne({ _id: id, status: "Active" });
+    let applicationFee = 0;
+    if (!internship) {
+      const job = await Job.findOne({ _id: id, jobType: "Internship", status: "Active" });
+      if (!job) {
+        res.status(404).json({ success: false, message: "Internship not found" });
+        return;
+      }
+      applicationFee = 0;
+    } else {
+      applicationFee = internship.fee ?? 0;
+    }
+
+    // Check for existing application
+    const existing = await InternshipApplication.findOne({ internshipId: id, studentId: req.user!.id });
+    if (existing) {
+      res.status(400).json({ success: false, message: "You have already applied for this internship." });
+      return;
+    }
+
+    // Resolve Student details from DB
+    const user = await User.findById(req.user!.id).lean();
+    if (!user) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    let resolvedName = user.name || "Student";
+    let resolvedEmail = user.email || "";
+    let resolvedPhone = user.phone || "";
+    let resolvedUniversity = "Not Specified";
+    let resolvedGraduationYear = "Not Specified";
+
+    {
+      const jobseekerProfile = await JobseekerProfile.findOne({ user: req.user!.id }).lean();
+      if (jobseekerProfile) {
+        if (jobseekerProfile.phone) resolvedPhone = jobseekerProfile.phone;
+        
+        // Try getting university from postgraduate, professionalCourse, or diploma
+        if (jobseekerProfile.educationDetails?.postgraduate?.instituteName) {
+          resolvedUniversity = jobseekerProfile.educationDetails.postgraduate.instituteName;
+        } else if (jobseekerProfile.educationDetails?.professionalCourse?.instituteName) {
+          resolvedUniversity = jobseekerProfile.educationDetails.professionalCourse.instituteName;
+        } else if (jobseekerProfile.educationDetails?.diploma?.instituteName) {
+          resolvedUniversity = jobseekerProfile.educationDetails.diploma.instituteName;
+        }
+
+        // Try getting graduation year
+        if (jobseekerProfile.educationDetails?.postgraduate?.yearOfCompletion) {
+          resolvedGraduationYear = jobseekerProfile.educationDetails.postgraduate.yearOfCompletion;
+        } else if (jobseekerProfile.educationDetails?.professionalCourse?.yearOfCompletion) {
+          resolvedGraduationYear = jobseekerProfile.educationDetails.professionalCourse.yearOfCompletion;
+        } else if (jobseekerProfile.educationDetails?.diploma?.yearOfCompletion) {
+          resolvedGraduationYear = jobseekerProfile.educationDetails.diploma.yearOfCompletion;
+        }
+      }
+    }
+
+    // Upload resume file if provided
+    const resumeFile = (req.files as any)?.resume?.[0];
+    let finalResumeUrl = resumeUrl;
+    if (resumeFile) {
+      finalResumeUrl = await maybeUpload(resumeFile, "student/internships/resumes");
+    }
+
+    const initialStatus = applicationFee === 0 ? "Registered" : "Pending Payment";
+
+    const application = await InternshipApplication.create({
+      internshipId: id,
+      studentId: req.user!.id,
+      applicantName: resolvedName,
+      email: resolvedEmail,
+      phone: resolvedPhone,
+      university: resolvedUniversity,
+      graduationYear: resolvedGraduationYear,
+      resumeUrl: finalResumeUrl,
+      coverLetter,
+      status: initialStatus,
+      originalFee: applicationFee,
+      finalFee: applicationFee,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: applicationFee === 0
+        ? "Application submitted and registered successfully."
+        : "Application submitted. Please complete your registration fee payment.",
+      application,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to apply for internship" });
+  }
+};
+
+export const requestWaiver = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { appId } = req.params;
+    const { reason } = req.body;
+
+    if (!reason || !reason.trim()) {
+      res.status(400).json({ success: false, message: "Waiver reason is required" });
+      return;
+    }
+
+    const application = await InternshipApplication.findOne({ _id: appId, studentId: req.user!.id });
+    if (!application) {
+      res.status(404).json({ success: false, message: "Application not found" });
+      return;
+    }
+
+    if (application.status !== "Pending Payment") {
+      res.status(400).json({ success: false, message: "Waiver can only be requested for pending payments." });
+      return;
+    }
+
+    application.waiverRequest = {
+      requested: true,
+      reason,
+      status: "Pending",
+      requestedAt: new Date(),
+      reducedFee: 0,
+      adminComments: "",
+    };
+
+    await application.save();
+
+    res.json({ success: true, message: "Waiver request submitted successfully.", application });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to request waiver" });
+  }
+};
+
+export const checkoutInternship = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params; // internshipId
+    const { amount, utrNumber } = req.body;
+
+    if (!amount) {
+      res.status(400).json({ success: false, message: "Amount is required" });
+      return;
+    }
+    if (!utrNumber || !utrNumber.trim()) {
+      res.status(400).json({ success: false, message: "UTR / Transaction ID is required" });
+      return;
+    }
+
+    const application = await InternshipApplication.findOne({ internshipId: id, studentId: req.user!.id });
+    if (!application) {
+      res.status(404).json({ success: false, message: "Application not found" });
+      return;
+    }
+
+    // Check for existing pending payment
+    const existingPayment = await Payment.findOne({
+      user: req.user!.id,
+      internshipId: id,
+      status: "pending",
+    });
+    if (existingPayment) {
+      res.status(400).json({ success: false, message: "You have a pending payment request. Please wait for admin approval." });
+      return;
+    }
+
+    const receiptFile = (req.files as any)?.receipt?.[0];
+    if (!receiptFile) {
+      res.status(400).json({ success: false, message: "Payment receipt screenshot is required" });
+      return;
+    }
+
+    const receiptUrl = await maybeUpload(receiptFile, "student/receipts");
+    if (!receiptUrl) {
+      res.status(500).json({ success: false, message: "Failed to upload payment receipt" });
+      return;
+    }
+
+    const payment = await Payment.create({
+      user: req.user!.id,
+      amount: Number(amount),
+      utrNumber: utrNumber.trim(),
+      receiptUrl,
+      status: "pending",
+      type: "internship",
+      internshipId: id,
+    });
+
+    res.status(201).json({
+      success: true,
+      message: "Checkout submitted successfully. Awaiting admin verification.",
+      payment,
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to complete internship checkout" });
+  }
+};
+
+export const updateInternship = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { title, location, category, description, stipend, duration, skills, requirements, perks, fee, status } = req.body;
+
+    const internship = await Internship.findById(id);
+    if (!internship) {
+      res.status(404).json({ success: false, message: "Internship not found" });
+      return;
+    }
+
+    // Verify ownership if role is agency
+    if (req.user!.role === "agency" && internship.postedBy?.toString() !== req.user!.id) {
+      res.status(403).json({ success: false, message: "Unauthorized operation" });
+      return;
+    }
+
+    if (title !== undefined) internship.title = title;
+    if (location !== undefined) internship.location = location;
+    if (category !== undefined) internship.category = category;
+    if (description !== undefined) internship.description = description;
+    if (stipend !== undefined) internship.stipend = stipend;
+    if (duration !== undefined) internship.duration = duration;
+    if (skills !== undefined) internship.skills = Array.isArray(skills) ? skills : [];
+    if (requirements !== undefined) internship.requirements = Array.isArray(requirements) ? requirements : [];
+    if (perks !== undefined) internship.perks = Array.isArray(perks) ? perks : [];
+    
+    // Admin-only fields
+    if (req.user!.role === "admin") {
+      if (fee !== undefined) internship.fee = typeof fee === "number" ? fee : Number(fee) || 0;
+    }
+
+    // Status update
+    if (status !== undefined) {
+      internship.status = status;
+    }
+
+    await internship.save();
+    res.json({ success: true, message: "Internship updated successfully.", internship });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to update internship" });
+  }
+};
+
+export const deleteInternship = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+
+    const internship = await Internship.findById(id);
+    if (!internship) {
+      res.status(404).json({ success: false, message: "Internship not found" });
+      return;
+    }
+
+    // Verify ownership if role is agency
+    if (req.user!.role === "agency" && internship.postedBy?.toString() !== req.user!.id) {
+      res.status(403).json({ success: false, message: "Unauthorized operation" });
+      return;
+    }
+
+    await Internship.findByIdAndDelete(id);
+    await InternshipApplication.deleteMany({ internshipId: id });
+
+    res.json({ success: true, message: "Internship and associated applications deleted successfully." });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to delete internship" });
+  }
+};
+
+// ─── Admin Internship Applications Operations ────────────────────────────────
+export const getAdminInternshipApplications = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params; // internshipId
+    const internship = await Internship.findById(id).lean();
+    if (!internship) {
+      // check Job collection in case it is loaded under Jobs with jobType=Internship
+      const job = await Job.findById(id).lean();
+      if (!job) {
+        res.status(404).json({ success: false, message: "Internship program not found" });
+        return;
+      }
+      // Map job to expected internship shape
+      const mapped = {
+        _id: job._id,
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        fee: 0,
+        status: job.status,
+      };
+      
+      const applications = await InternshipApplication.find({ internshipId: id })
+        .populate("studentId", "name email phone")
+        .populate("paymentId")
+        .sort({ createdAt: -1 })
+        .lean();
+        
+      res.json({ success: true, internship: mapped, applications });
+      return;
+    }
+
+    const applications = await InternshipApplication.find({ internshipId: id })
+      .populate("studentId", "name email phone")
+      .populate("paymentId")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    res.json({ success: true, internship, applications });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch admin internship applications" });
+  }
+};
+
+export const updateAdminApplicationStatus = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const { appId } = req.params;
+    const { status } = req.body; // e.g. "Applied" | "Pending Payment" | "Registered" | "Rejected" | "Shortlisted"
+
+    if (!["Applied", "Pending Payment", "Registered", "Rejected", "Shortlisted"].includes(status)) {
+      res.status(400).json({ success: false, message: "Invalid application status value" });
+      return;
+    }
+
+    const application = await InternshipApplication.findById(appId);
+    if (!application) {
+      res.status(404).json({ success: false, message: "Application not found" });
+      return;
+    }
+
+    application.status = status as any;
+    await application.save();
+
+    res.json({ success: true, message: `Application status updated to ${status} successfully.`, application });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to update application status" });
+  }
+};

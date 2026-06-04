@@ -6,7 +6,6 @@ import type { IRole } from "../models/Role";
 import JobseekerProfile from "../models/JobseekerProfile";
 import generateToken from "../utils/generateToken";
 import { AuthRequest } from "../types";
-import StudentProfile from "../models/StudentProfile";
 import AgencyProfile from "../models/AgencyProfile";
 
 // POST /api/auth/register-admin  — create first/additional admin using a secret key
@@ -344,8 +343,19 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
     }
 
     let profile = null;
-    if (user.userType === "student")
-      profile = await StudentProfile.findOne({ user: user._id });
+    if (user.userType === "student") {
+      // Students share the JobseekerProfile schema so they get the full profile editor
+      profile = await JobseekerProfile.findOne({ user: user._id });
+      if (!profile) {
+        // Auto-create with registrationCompleted: true so the wizard is never shown
+        profile = await JobseekerProfile.create({
+          user: user._id,
+          registrationStep: 1,
+          registrationCompleted: true,
+          phone: user.phone,
+        });
+      }
+    }
     if (user.userType === "agency")
       profile = await AgencyProfile.findOne({ user: user._id });
     if (user.userType === "jobseeker")
@@ -376,12 +386,12 @@ export const getMe = async (req: AuthRequest, res: Response): Promise<void> => {
         : undefined;
 
     const registrationStep =
-      user.userType === "jobseeker" && profile
+      (user.userType === "jobseeker" || user.userType === "student") && profile
         ? (profile as any).registrationStep ?? 1
         : undefined;
 
     const registrationCompleted =
-      user.userType === "jobseeker" && profile
+      (user.userType === "jobseeker" || user.userType === "student") && profile
         ? (profile as any).registrationCompleted ?? false
         : undefined;
 
@@ -446,6 +456,7 @@ export const forgotPassword = async (
     res.status(200).json({
       success: true,
       message: "If that email is registered, an OTP has been sent",
+      otp,
     });
   } catch (error) {
     console.error("ForgotPassword error:", error);

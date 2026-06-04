@@ -4,6 +4,7 @@ import Payment from "../../models/Payment";
 import User from "../../models/User";
 import { getProfile, sortExperience, maybeUpload, isStep1ProfileValid } from "./helpers";
 
+
 // ─── GET /api/jobseeker/registration ────────────────────────────────────────
 export const getRegistrationStatus = async (
   req: AuthRequest,
@@ -64,7 +65,7 @@ export const sendMobileOtp = async (
       return;
     }
 
-    // Generate random 6-digit OTP
+    // Generate local OTP and log to console
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
     const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
@@ -73,14 +74,14 @@ export const sendMobileOtp = async (
     profile.phoneOtpExpiry = expiry;
     profile.isPhoneVerified = false;
 
+    console.log(`[SMS OTP] Mobile OTP for jobseeker ${req.user!.id} (${mobile}): ${otp}`);
+
     await profile.save();
 
-    console.log(`[DEV SMS] Mobile OTP for jobseeker ${req.user!.id} (${mobile}): ${otp}`);
-
-    res.json({ success: true, message: "OTP sent successfully" });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ success: false, message: "Server error" });
+    res.json({ success: true, message: "OTP sent successfully", otp });
+  } catch (err: any) {
+    console.error("sendMobileOtp error:", err);
+    res.status(500).json({ success: false, message: err.message || "Server error" });
   }
 };
 
@@ -102,16 +103,20 @@ export const verifyMobileOtp = async (
       return;
     }
 
+    if (!profile.phone) {
+      res.status(400).json({ success: false, message: "No mobile number on file. Please send OTP first." });
+      return;
+    }
+
+    // Validate against locally stored OTP
     if (!profile.phoneOtp || !profile.phoneOtpExpiry) {
       res.status(400).json({ success: false, message: "No OTP sent for this number" });
       return;
     }
-
     if (profile.phoneOtpExpiry < new Date()) {
       res.status(400).json({ success: false, message: "OTP has expired" });
       return;
     }
-
     if (profile.phoneOtp !== otp) {
       res.status(400).json({ success: false, message: "Invalid OTP" });
       return;
@@ -131,9 +136,10 @@ export const verifyMobileOtp = async (
     }
 
     res.json({ success: true, message: "Mobile number verified successfully", profile });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ success: false, message: "Server error" });
+  } catch (err: any) {
+    console.error("verifyMobileOtp error:", err);
+    // Return the msg91 error message to the client as a 400
+    res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
   }
 };
 

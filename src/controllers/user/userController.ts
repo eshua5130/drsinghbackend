@@ -1,10 +1,10 @@
 import { Request, Response } from "express";
 import User from "../../models/User";
 import Role from "../../models/Role";
-import StudentProfile from "../../models/StudentProfile";
 import AgencyProfile from "../../models/AgencyProfile";
 import JobseekerProfile from "../../models/JobseekerProfile";
 import Notification from "../../models/Notification";
+import Enrollment from "../../models/Enrollment";
 import { UserRole, UserStatus, FRONTEND_ROLE_MAP } from "../../types";
 
 // Maps frontend label → backend role, falls back to raw value if already a valid role
@@ -79,13 +79,7 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
       try {
         let phone = user.phone;
         if (!phone) {
-          if (user.userType === "student") {
-            const p = await StudentProfile.findOne({ user: user._id });
-            if (p?.phone) {
-              user.phone = p.phone;
-              await user.save();
-            }
-          } else if (user.userType === "jobseeker") {
+          if (user.userType === "student" || user.userType === "jobseeker") {
             const p = await JobseekerProfile.findOne({ user: user._id });
             if (p?.phone) {
               user.phone = p.phone;
@@ -99,13 +93,7 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
             }
           }
         } else {
-          if (user.userType === "student") {
-            const p = await StudentProfile.findOne({ user: user._id });
-            if (p && !p.phone) {
-              p.phone = phone;
-              await p.save();
-            }
-          } else if (user.userType === "jobseeker") {
+          if (user.userType === "student" || user.userType === "jobseeker") {
             const p = await JobseekerProfile.findOne({ user: user._id });
             if (p && !p.phone) {
               p.phone = phone;
@@ -263,7 +251,8 @@ export const createUser = async (
 
     // Auto-create profile
     if (resolvedType === "student") {
-      await StudentProfile.create({ user: user._id, phone });
+      // Students share the JobseekerProfile schema; registrationCompleted: true bypasses wizard
+      await JobseekerProfile.create({ user: user._id, phone, registrationStep: 1, registrationCompleted: true });
     } else if (resolvedType === "agency") {
       await AgencyProfile.create({
         user: user._id,
@@ -342,9 +331,7 @@ export const updateUser = async (
 
       user.phone = resolvedPhone;
       try {
-        if (user.userType === "student") {
-          await StudentProfile.findOneAndUpdate({ user: user._id }, { phone: resolvedPhone });
-        } else if (user.userType === "jobseeker") {
+        if (user.userType === "student" || user.userType === "jobseeker") {
           await JobseekerProfile.findOneAndUpdate({ user: user._id }, { phone: resolvedPhone });
         } else if (user.userType === "agency") {
           await AgencyProfile.findOneAndUpdate({ user: user._id }, { phone: resolvedPhone });
@@ -526,11 +513,9 @@ export const deleteUser = async (
     }
 
     // Remove associated profile
-    if (user.userType === "student")
-      await StudentProfile.deleteOne({ user: id });
-    if (user.userType === "agency") await AgencyProfile.deleteOne({ user: id });
-    if (user.userType === "jobseeker")
+    if (user.userType === "student" || user.userType === "jobseeker")
       await JobseekerProfile.deleteOne({ user: id });
+    if (user.userType === "agency") await AgencyProfile.deleteOne({ user: id });
 
     await user.deleteOne();
 
@@ -556,9 +541,22 @@ export const getUserDetails = async (
       return;
     }
 
-    let profile = null;
+    let profile: any = null;
     if (user.userType === "student") {
-      profile = await StudentProfile.findOne({ user: id });
+      // Students share the JobseekerProfile schema; also include enrollment info
+      const sp = await JobseekerProfile.findOne({ user: id }).lean();
+      const enrollments = await Enrollment.find({ studentId: id }).populate("courseId", "title type").lean();
+      profile = {
+        ...sp,
+        enrollments: enrollments.map((e: any) => ({
+          _id: e._id.toString(),
+          progress: e.progress,
+          status: e.status,
+          courseId: e.courseId?._id?.toString() ?? "",
+          courseTitle: e.courseId?.title ?? "Unknown Course",
+          courseType: e.courseId?.type ?? "Course"
+        }))
+      };
     } else if (user.userType === "agency") {
       profile = await AgencyProfile.findOne({ user: id });
     } else if (user.userType === "jobseeker") {
