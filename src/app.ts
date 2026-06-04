@@ -36,6 +36,7 @@ app.use("/api/categories", categoryRoutes);
 
 
 // Health check
+
 app.get("/api/health", (_req: Request, res: Response) => {
   res.json({ success: true, message: "SDTech API is running" });
 });
