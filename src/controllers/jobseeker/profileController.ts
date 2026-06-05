@@ -16,7 +16,7 @@ export const getJobseekerProfile = async (
       return;
     }
 
-    const user = await User.findById(req.user!.id).select("name email").lean();
+    const user = await User.findById(req.user!.id).select("name email isEmailVerified").lean();
 
     const sortedExperience = sortExperience(profile.workExperience ?? []);
 
@@ -26,6 +26,7 @@ export const getJobseekerProfile = async (
         ...profile,
         workExperience: sortedExperience,
         email: user?.email ?? "",
+        isEmailVerified: user?.isEmailVerified ?? false,
         name:  user?.name  ?? "",
       },
     });
@@ -47,12 +48,43 @@ export const updateProfile = async (
       return;
     }
 
+    const userDoc = await User.findById(req.user!.id);
+    if (!userDoc) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
     const {
       firstName, lastName,
       fatherFirstName, fatherLastName,
       dateOfBirth, address, district, state,
       pinCode, socialCategory, bio, headline, location,
+      email, isEmailVerified,
     } = req.body;
+
+    // Handle email update check
+    if (email && email.trim().toLowerCase() !== userDoc.email) {
+      if (!isEmailVerified && !userDoc.isEmailVerified) {
+        res.status(400).json({ success: false, message: "Please verify your new email first" });
+        return;
+      }
+      
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        res.status(400).json({ success: false, message: "Invalid email format" });
+        return;
+      }
+
+      const taken = await User.findOne({ email: email.trim().toLowerCase(), _id: { $ne: req.user!.id } });
+      if (taken) {
+        res.status(409).json({ success: false, message: "Email already in use" });
+        return;
+      }
+
+      userDoc.email = email.trim().toLowerCase();
+      userDoc.isEmailVerified = true;
+      await userDoc.save();
+    }
 
     // Photo upload (optional)
     const photoUrl = await maybeUpload(
@@ -81,16 +113,19 @@ export const updateProfile = async (
 
     // Sync display name on User doc
     if (firstName && lastName) {
-      await User.findByIdAndUpdate(req.user!.id, {
-        name: `${firstName} ${lastName}`.trim(),
-      });
+      userDoc.name = `${firstName} ${lastName}`.trim();
+      await userDoc.save();
     }
 
-    const user = await User.findById(req.user!.id).select("name email").lean();
     res.json({
       success: true,
       message: "Profile updated successfully",
-      profile: { ...profile.toObject(), email: user?.email ?? "", name: user?.name ?? "" },
+      profile: {
+        ...profile.toObject(),
+        email: userDoc.email,
+        isEmailVerified: userDoc.isEmailVerified,
+        name: userDoc.name
+      },
     });
   } catch (err) {
     console.error(err);

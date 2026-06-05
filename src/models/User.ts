@@ -14,6 +14,9 @@ export interface IUser extends Document {
   username?: string;
   phone?: string;
   adminRole?: string | IRole;
+  isEmailVerified?: boolean;
+  emailOtp?: string;
+  emailOtpExpiry?: Date;
   createdAt: Date;
   updatedAt: Date;
   passwordResetOtp?: string;
@@ -73,6 +76,12 @@ const UserSchema = new Schema<IUser>(
       type: Boolean,
       default: false,
     },
+    isEmailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    emailOtp: { type: String, select: false },
+    emailOtpExpiry: { type: Date, select: false },
     passwordResetOtp: { type: String, select: false },
     passwordResetOtpExpiry: { type: Date, select: false },
     passwordResetVerified: { type: Boolean, select: false },

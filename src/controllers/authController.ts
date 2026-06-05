@@ -7,6 +7,8 @@ import JobseekerProfile from "../models/JobseekerProfile";
 import generateToken from "../utils/generateToken";
 import { AuthRequest } from "../types";
 import AgencyProfile from "../models/AgencyProfile";
+import SignupOtp from "../models/SignupOtp";
+import { sendEmailOtpViaMSG91 } from "../services/msg91";
 
 // POST /api/auth/register-admin  — create first/additional admin using a secret key
 export const registerAdmin = async (
@@ -105,20 +107,71 @@ export const registerAdmin = async (
   }
 };
 
+// POST /api/auth/send-signup-otp
+export const sendSignupOtp = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { email } = req.body as { email: string };
+    if (!email) {
+      res.status(400).json({ success: false, message: "Email is required" });
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+      res.status(400).json({ success: false, message: "Invalid email format" });
+      return;
+    }
+
+    // Check if email already registered
+    const existing = await User.findOne({ email });
+    if (existing) {
+      res.status(409).json({ success: false, message: "Email already registered" });
+      return;
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+
+    // Save/upsert OTP
+    await SignupOtp.findOneAndUpdate(
+      { email: email.toLowerCase() },
+      { otp, createdAt: new Date() },
+      { upsert: true, new: true }
+    );
+
+    try {
+      await sendEmailOtpViaMSG91(email, otp);
+    } catch (err: any) {
+      console.warn(`[SIGNUP OTP MSG91 FALLBACK] Failed to send email via MSG91 for ${email}: ${err.message}. Falling back to console OTP.`);
+    }
+
+    // Log to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
+    console.log(`[SIGNUP OTP] Signup OTP for email (${email}): ${otp}`);
+
+    res.status(200).json({ success: true, message: "Signup OTP sent successfully", otp });
+  } catch (error) {
+    console.error("sendSignupOtp error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
 // POST /api/auth/register  — jobseeker self-registration only
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password, phone } = req.body as {
+    const { name, email, password, phone, otp } = req.body as {
       name?: string;
       email: string;
       password: string;
       phone?: string;
+      otp: string;
     };
 
-    if (!email || !password) {
+    if (!email || !password || !otp) {
       res.status(400).json({
         success: false,
-        message: "Email and password are required",
+        message: "Email, password, and OTP are required",
       });
       return;
     }
@@ -128,6 +181,13 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       res.status(400).json({ success: false, message: "Invalid email format" });
+      return;
+    }
+
+    // Verify OTP first
+    const record = await SignupOtp.findOne({ email: email.toLowerCase() });
+    if (!record || record.otp !== otp) {
+      res.status(400).json({ success: false, message: "Invalid or expired OTP" });
       return;
     }
 
@@ -152,6 +212,9 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
+    // Delete verified OTP record
+    await record.deleteOne();
+
     const user = await User.create({
       name: resolvedName,
       email,
@@ -159,8 +222,9 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       phone,
       userType: "jobseeker",
       status: "pending",
+      isEmailVerified: true,
     });
-    await JobseekerProfile.create({ user: user._id, registrationStep: 1, registrationCompleted: false });
+    await JobseekerProfile.create({ user: user._id, phone, registrationStep: 1, registrationCompleted: false });
 
     const token = generateToken({
       id: user._id.toString(),
@@ -185,6 +249,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         email: user.email,
         role: user.userType,
         status: "pending",
+        isEmailVerified: true,
       },
       registrationStep: 1,
     });
@@ -433,12 +498,15 @@ export const forgotPassword = async (
       return;
     }
 
-    const user = await User.findOne({ email });
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail });
     if (!user) {
-      // Don't reveal whether the email exists
+      const mockOtp = Math.floor(100000 + Math.random() * 900000).toString();
+      console.log(`[DEV - USER NOT FOUND] Mock password reset OTP for unregistered email ${normalizedEmail}: ${mockOtp}`);
       res.status(200).json({
         success: true,
         message: "If that email is registered, an OTP has been sent",
+        otp: mockOtp,
       });
       return;
     }
@@ -451,7 +519,7 @@ export const forgotPassword = async (
     user.passwordResetVerified = false;
     await user.save();
 
-    console.log(`[DEV] Password reset OTP for ${email}: ${otp}`);
+    console.log(`[DEV] Password reset OTP for ${normalizedEmail}: ${otp}`);
 
     res.status(200).json({
       success: true,
@@ -479,7 +547,8 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    const user = await User.findOne({ email }).select(
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail }).select(
       "+passwordResetOtp +passwordResetOtpExpiry +passwordResetVerified",
     );
     if (!user || !user.passwordResetOtp || !user.passwordResetOtpExpiry) {
@@ -536,7 +605,8 @@ export const resetPassword = async (
       return;
     }
 
-    const user = await User.findOne({ email }).select(
+    const normalizedEmail = email.trim().toLowerCase();
+    const user = await User.findOne({ email: normalizedEmail }).select(
       "+password +passwordResetOtp +passwordResetOtpExpiry +passwordResetVerified",
     );
     if (!user || !user.passwordResetVerified) {

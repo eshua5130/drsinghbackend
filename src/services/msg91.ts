@@ -92,3 +92,46 @@ export async function verifyOtpViaMSG91(mobile: string, otp: string): Promise<vo
     throw new Error(`OTP verification failed: ${data.message}`);
   }
 }
+
+/**
+ * Send an OTP to the given email address via MSG91 transactional email.
+ * @param email Recipient email address
+ * @param otp   OTP code
+ */
+export async function sendEmailOtpViaMSG91(email: string, otp: string): Promise<void> {
+  const authKey = process.env.MSG91_AUTH_KEY;
+  const templateId = process.env.MSG91_TEMPLATE_ID;
+
+  if (!authKey) {
+    throw new Error(
+      "MSG91 is not configured. Set MSG91_AUTH_KEY in your .env file."
+    );
+  }
+
+  const url = "https://control.msg91.com/api/v5/email/send";
+  const body = {
+    recipients: [
+      {
+        to: [{ email: email.trim() }],
+        variables: { otp }
+      }
+    ],
+    from: { name: "SDTech Support", email: "support@sdtech.com" },
+    template_id: templateId
+  };
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      authkey: authKey,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(body)
+  });
+
+  const data = await response.json() as Msg91Response;
+
+  if (data.type !== "success") {
+    throw new Error(`MSG91 send email OTP failed: ${data.message}`);
+  }
+}

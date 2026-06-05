@@ -157,82 +157,185 @@ export const deleteCategory = async (req: Request, res: Response): Promise<void>
 // Database seed function
 export const seedDefaultCategories = async (): Promise<void> => {
   try {
-    const count = await Category.countDocuments();
-    if (count === 0) {
-      const defaultCategories = [
+    const defaultCategories = [
+      {
+        name: "Doctor",
+        skills: [
+          "Case History taking", "Case file preparation", "Minor Surgeries", "Pus drainage",
+          "Trauma management", "Emergency case management", "CPR", "Resuscitation",
+          "Bone marrow aspiration", "Portable X-ray", "Ultrasonography", "Blood banking and cross matching",
+          "Wound Care", "Point of care Tests", "Arterial Blood Gas machine operation and interpretation of results",
+          "Spinal Fluid Withdrawal", "Chest wall tube insertion", "AETCOM course certification",
+          "IV fluid replacement therapy", "Medicine", "Surgery", "Obstetrics an Gynaecology",
+          "Orthopaedics", "Paediatrics", "Ophthalmology", "Otorhinolaryngology", "Anatomy",
+          "Physiology", "Biochemistry", "Pharmacology", "Forensic Medicine and Toxicology",
+          "Pathology", "Microbiology", "Haematology", "Public Health / Community Medicine",
+          "Emergency Medicine", "Radiodiagnosis and Imaging", "Transfusion Medicine/Blood Banking",
+          "Anaesthesiology", "Radiotherapy", "Biopsy", "Ultrasound guided biopsy", "Endoscopy",
+          "Haemodialysis", "Cauterization", "Pain management", "Palliative Care", "Others"
+        ],
+        subsections: [
+          {
+            name: "Basic Medical Skills",
+            skills: [
+              "Case History taking", "Case file preparation", "Minor Surgeries", "Pus drainage",
+              "Trauma management", "Emergency case management", "CPR", "Resuscitation",
+              "Bone marrow aspiration", "Portable X-ray", "Ultrasonography", "Blood banking and cross matching",
+              "Wound Care", "Point of care Tests", "Arterial Blood Gas machine operation and interpretation of results",
+              "Spinal Fluid Withdrawal", "Chest wall tube insertion", "AETCOM course certification",
+              "IV fluid replacement therapy", "Others"
+            ]
+          },
+          {
+            name: "PG Specialization Disciplines",
+            skills: [
+              "Medicine", "Surgery", "Obstetrics an Gynaecology", "Orthopaedics", "Paediatrics",
+              "Ophthalmology", "Otorhinolaryngology", "Anatomy", "Physiology", "Biochemistry",
+              "Pharmacology", "Forensic Medicine and Toxicology", "Pathology", "Microbiology",
+              "Haematology", "Public Health / Community Medicine", "Emergency Medicine",
+              "Radiodiagnosis and Imaging", "Transfusion Medicine/Blood Banking", "Anaesthesiology",
+              "Radiotherapy"
+            ]
+          },
+          {
+            name: "Specialist Skills",
+            skills: [
+              "Trauma management", "Emergency case management", "CPR", "Resuscitation",
+              "Bone marrow aspiration", "Biopsy", "Ultrasound guided biopsy", "Portable X-ray",
+              "Ultrasonography", "Endoscopy", "Blood banking and cross matching", "Haemodialysis",
+              "Cauterization", "Wound Care", "Spinal Fluid Withdrawal", "Chest wall tube insertion",
+              "Pain management", "Palliative Care", "Others"
+            ]
+          }
+        ]
+      },
+      {
+        name: "Scientific positions",
+        skills: [
+          "MSc (life Sciences) or Equivalent", "MSc (Biology) or Equivalent", "MSc (General) or Equivalent",
+          "MSc (Zoology) or Equivalent", "MSc (Botany) or Equivalent", "MSc (Medical Microbiology) or Equivalent",
+          "MSc (Biochemistry) or Equivalent", "MSc (Chemistry) or Equivalent",
+          "Masters Course in Biotech/Mol Biology/Genetics/ or Equivalent",
+          "Master in Pharmacology/Pharmacy/Pharmacognosy", "Master in Veterinary sciences",
+          "Master in Dental surgery", "Microscopy", "Staining of microorganisms or tissue cells",
+          "Operating weighing balance for chemical weighing in micrograms",
+          "Preparation of Standard Operating Procedures", "Preparation of Buffers",
+          "Handling and minor repair of micropipettes", "Autoclaving", "Manual Method of DNA extraction",
+          "Tests for Antigen and antibody reaction", "ELISA", "PCR", "Gradient PCR", "Droplet PCR",
+          "Preparation of Agarose Gels", "Gel Electrophoresis of DNA", "Culture of Bacteria",
+          "Tissue culture", "Use of Foetal Calf Serum", "Denaturation of Complement", "Primer designing",
+          "Probe designing", "Checker-board Method of titration", "Protein purification",
+          "Antigen Coating on Solid phases", "Dialysis", "PCR amplicon extraction from Gel",
+          "Whole Genome Sequencing", "Others"
+        ],
+        subsections: [
+          {
+            name: "Essential Qualifications",
+            skills: [
+              "MSc (life Sciences) or Equivalent", "MSc (Biology) or Equivalent", "MSc (General) or Equivalent",
+              "MSc (Zoology) or Equivalent", "MSc (Botany) or Equivalent", "MSc (Medical Microbiology) or Equivalent",
+              "MSc (Biochemistry) or Equivalent", "MSc (Chemistry) or Equivalent",
+              "Masters Course in Biotech/Mol Biology/Genetics/ or Equivalent",
+              "Master in Pharmacology/Pharmacy/Pharmacognosy", "Master in Veterinary sciences",
+              "Master in Dental surgery", "Others"
+            ]
+          },
+          {
+            name: "Scientific Skills",
+            skills: [
+              "Microscopy", "Staining of microorganisms or tissue cells",
+              "Operating weighing balance for chemical weighing in micrograms",
+              "Preparation of Standard Operating Procedures", "Preparation of Buffers",
+              "Handling and minor repair of micropipettes", "Autoclaving", "Manual Method of DNA extraction",
+              "Tests for Antigen and antibody reaction", "ELISA", "PCR", "Gradient PCR", "Droplet PCR",
+              "Preparation of Agarose Gels", "Gel Electrophoresis of DNA", "Culture of Bacteria",
+              "Tissue culture", "Use of Foetal Calf Serum", "Denaturation of Complement", "Primer designing",
+              "Probe designing", "Checker-board Method of titration", "Protein purification",
+              "Antigen Coating on Solid phases", "Dialysis", "PCR amplicon extraction from Gel",
+              "Whole Genome Sequencing", "Others"
+            ]
+          }
+        ]
+      },
+      {
+        name: "Nursing",
+        skills: ["Patient Care", "OT Assistance", "ICU Nursing", "Wound Care", "Neonatology", "Dialysis Support"],
+        subsections: []
+      },
+      {
+        name: "Laboratory Technician",
+        skills: ["Blood Sample Collection", "Pathology", "Hematology", "Biochemistry", "Microbiology", "Urine Analysis"],
+        subsections: []
+      },
+      {
+        name: "Laboratory Manager",
+        skills: ["Lab Operations", "Inventory Management", "Quality Control", "Lab Safety", "Reporting", "Staff Scheduling"],
+        subsections: []
+      },
+      {
+        name: "Biomedical Engineer",
+        skills: ["Equipment Calibration", "Medical Device Maintenance", "Troubleshooting", "Bio-instruments", "Safety Inspections"],
+        subsections: []
+      },
+      {
+        name: "Computer Operator",
+        skills: [
+          "System Setup", "Routine Checks", "Performance Monitoring",
+          "Accurate data entry", "Digital Record Keeping", "File Management", "Document Storage",
+          "Word Processing", "Spreadsheets", "Presentations", "Formatting", "Report Generation"
+        ],
+        subsections: [
+          {
+            name: "System Operation",
+            skills: ["System Setup", "Routine Checks", "Performance Monitoring"]
+          },
+          {
+            name: "Data Handling",
+            skills: ["Accurate data entry", "Digital Record Keeping", "File Management", "Document Storage"]
+          },
+          {
+            name: "Office Applications",
+            skills: ["Word Processing", "Spreadsheets", "Presentations", "Formatting", "Report Generation"]
+          }
+        ]
+      },
+      {
+        name: "Software Engineer",
+        skills: [
+          "React / Next.js", "HTML / CSS", "TypeScript", "Tailwind CSS",
+          "Node.js / Express", "Python", "SQL", "MongoDB", "GraphQL",
+          "Git / Version Control", "Docker", "AWS / GCP", "CI/CD"
+        ],
+        subsections: [
+          {
+            name: "Frontend",
+            skills: ["React / Next.js", "HTML / CSS", "TypeScript", "Tailwind CSS"]
+          },
+          {
+            name: "Backend",
+            skills: ["Node.js / Express", "Python", "SQL", "MongoDB", "GraphQL"]
+          },
+          {
+            name: "Tools & DevOps",
+            skills: ["Git / Version Control", "Docker", "AWS / GCP", "CI/CD"]
+          }
+        ]
+      }
+    ];
+
+    for (const cat of defaultCategories) {
+      await Category.findOneAndUpdate(
+        { name: cat.name },
         {
-          name: "Doctor",
-          skills: ["Surgery", "Pediatrics", "Cardiology", "General Medicine", "OPD", "Emergency Care"],
-          subsections: []
+          $set: {
+            skills: cat.skills,
+            subsections: cat.subsections
+          }
         },
-        {
-          name: "Nursing",
-          skills: ["Patient Care", "OT Assistance", "ICU Nursing", "Wound Care", "Neonatology", "Dialysis Support"],
-          subsections: []
-        },
-        {
-          name: "Laboratory Technician",
-          skills: ["Blood Sample Collection", "Pathology", "Hematology", "Biochemistry", "Microbiology", "Urine Analysis"],
-          subsections: []
-        },
-        {
-          name: "Laboratory Manager",
-          skills: ["Lab Operations", "Inventory Management", "Quality Control", "Lab Safety", "Reporting", "Staff Scheduling"],
-          subsections: []
-        },
-        {
-          name: "Biomedical Engineer",
-          skills: ["Equipment Calibration", "Medical Device Maintenance", "Troubleshooting", "Bio-instruments", "Safety Inspections"],
-          subsections: []
-        },
-        {
-          name: "Computer Operator",
-          skills: [
-            "System Setup", "Routine Checks", "Performance Monitoring",
-            "Accurate data entry", "Digital Record Keeping", "File Management", "Document Storage",
-            "Word Processing", "Spreadsheets", "Presentations", "Formatting", "Report Generation"
-          ],
-          subsections: [
-            {
-              name: "System Operation",
-              skills: ["System Setup", "Routine Checks", "Performance Monitoring"]
-            },
-            {
-              name: "Data Handling",
-              skills: ["Accurate data entry", "Digital Record Keeping", "File Management", "Document Storage"]
-            },
-            {
-              name: "Office Applications",
-              skills: ["Word Processing", "Spreadsheets", "Presentations", "Formatting", "Report Generation"]
-            }
-          ]
-        },
-        {
-          name: "Software Engineer",
-          skills: [
-            "React / Next.js", "HTML / CSS", "TypeScript", "Tailwind CSS",
-            "Node.js / Express", "Python", "SQL", "MongoDB", "GraphQL",
-            "Git / Version Control", "Docker", "AWS / GCP", "CI/CD"
-          ],
-          subsections: [
-            {
-              name: "Frontend",
-              skills: ["React / Next.js", "HTML / CSS", "TypeScript", "Tailwind CSS"]
-            },
-            {
-              name: "Backend",
-              skills: ["Node.js / Express", "Python", "SQL", "MongoDB", "GraphQL"]
-            },
-            {
-              name: "Tools & DevOps",
-              skills: ["Git / Version Control", "Docker", "AWS / GCP", "CI/CD"]
-            }
-          ]
-        }
-      ];
-      await Category.insertMany(defaultCategories);
-      console.log("Database seeded with default professional categories, subsections, and skills.");
+        { upsert: true, new: true }
+      );
     }
+    console.log("Database seeded with default professional categories, subsections, and skills (upserted).");
   } catch (error) {
     console.error("Failed to seed default categories:", error);
   }

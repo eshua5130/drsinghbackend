@@ -10,6 +10,10 @@ import {
   deleteAgencyJob,
   getAgencyJobApplications,
   updateAgencyApplicationStatus,
+  sendAgencyMobileOtp,
+  verifyAgencyMobileOtp,
+  sendAgencyEmailOtp,
+  verifyAgencyEmailOtp,
 } from "../controllers/agency/agencyController";
 import { protect, requireRole } from "../middleware/auth";
 
@@ -20,6 +24,11 @@ router.use(protect, requireRole("agency"));
 router.get("/profile", getAgencyProfile);
 router.post("/profile", upsertAgencyProfile);
 router.put("/profile", upsertAgencyProfile);
+
+router.post("/profile/send-otp", sendAgencyMobileOtp);
+router.post("/profile/verify-otp", verifyAgencyMobileOtp);
+router.post("/profile/send-email-otp", sendAgencyEmailOtp);
+router.post("/profile/verify-email-otp", verifyAgencyEmailOtp);
 
 router.get("/stats", getAgencyStats);
 

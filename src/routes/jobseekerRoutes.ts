@@ -5,6 +5,8 @@ import {
   getRegistrationStatus,
   sendMobileOtp,
   verifyMobileOtp,
+  sendEmailOtp,
+  verifyEmailOtp,
   savePersonalDetails,
   savePaymentDetails,
   saveEducationDetails,
@@ -40,6 +42,8 @@ router.use(protect, requireRole("jobseeker", "student"));
 router.get("/registration", getRegistrationStatus);
 router.post("/registration/send-otp", sendMobileOtp);
 router.post("/registration/verify-otp", verifyMobileOtp);
+router.post("/registration/send-email-otp", sendEmailOtp);
+router.post("/registration/verify-email-otp", verifyEmailOtp);
 
 router.put(
   "/registration/personal",

@@ -19,6 +19,9 @@ export interface IAgencyProfile extends Document {
   logo?: string;
   gstNumber?: string;
   panNumber?: string;
+  isPhoneVerified?: boolean;
+  phoneOtp?: string;
+  phoneOtpExpiry?: Date;
   isVerified: boolean;
 }
 
@@ -32,6 +35,9 @@ const AgencyProfileSchema = new Schema<IAgencyProfile>(
     website: { type: String },
     email: { type: String },
     phone: { type: String },
+    isPhoneVerified: { type: Boolean, default: false },
+    phoneOtp: { type: String },
+    phoneOtpExpiry: { type: Date },
     address: { type: String },
     city: { type: String },
     state: { type: String },

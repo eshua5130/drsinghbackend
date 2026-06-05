@@ -3,6 +3,7 @@ import { AuthRequest } from "../../types";
 import Payment from "../../models/Payment";
 import User from "../../models/User";
 import { getProfile, sortExperience, maybeUpload, isStep1ProfileValid } from "./helpers";
+import { sendOtpViaMSG91, verifyOtpViaMSG91, sendEmailOtpViaMSG91 } from "../../services/msg91";
 
 
 // ─── GET /api/jobseeker/registration ────────────────────────────────────────
@@ -65,20 +66,24 @@ export const sendMobileOtp = async (
       return;
     }
 
-    // Generate local OTP and log to console
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const localOtp = Math.floor(100000 + Math.random() * 900000).toString();
     const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
+    try {
+      await sendOtpViaMSG91(mobile);
+    } catch (err: any) {
+      console.warn(`[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`);
+    }
+
+    console.log(`[SMS OTP] Mobile OTP for jobseeker ${req.user!.id} (${mobile}): ${localOtp}`);
+    
     profile.phone = mobile;
-    profile.phoneOtp = otp;
+    profile.phoneOtp = localOtp;
     profile.phoneOtpExpiry = expiry;
     profile.isPhoneVerified = false;
-
-    console.log(`[SMS OTP] Mobile OTP for jobseeker ${req.user!.id} (${mobile}): ${otp}`);
-
     await profile.save();
 
-    res.json({ success: true, message: "OTP sent successfully", otp });
+    res.json({ success: true, message: "OTP sent successfully", otp: localOtp });
   } catch (err: any) {
     console.error("sendMobileOtp error:", err);
     res.status(500).json({ success: false, message: err.message || "Server error" });
@@ -108,7 +113,6 @@ export const verifyMobileOtp = async (
       return;
     }
 
-    // Validate against locally stored OTP
     if (!profile.phoneOtp || !profile.phoneOtpExpiry) {
       res.status(400).json({ success: false, message: "No OTP sent for this number" });
       return;
@@ -138,7 +142,100 @@ export const verifyMobileOtp = async (
     res.json({ success: true, message: "Mobile number verified successfully", profile });
   } catch (err: any) {
     console.error("verifyMobileOtp error:", err);
-    // Return the msg91 error message to the client as a 400
+    res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
+  }
+};
+
+// ─── POST /api/jobseeker/registration/send-email-otp ────────────────────────
+export const sendEmailOtp = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      res.status(400).json({ success: false, message: "Email is required" });
+      return;
+    }
+
+    // Check if email is already registered by another user
+    const existingUser = await User.findOne({ email: email.toLowerCase(), _id: { $ne: req.user!.id } });
+    if (existingUser) {
+      res.status(409).json({ success: false, message: "Email is already in use by another account" });
+      return;
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    // Store in User document
+    await User.findByIdAndUpdate(req.user!.id, {
+      emailOtp: otp,
+      emailOtpExpiry: expiry
+    });
+
+    try {
+      await sendEmailOtpViaMSG91(email, otp);
+    } catch (err: any) {
+      console.warn(`[EMAIL OTP MSG91 FALLBACK] Failed to send email via MSG91 for ${email}: ${err.message}. Falling back to console OTP.`);
+    }
+
+    // Print to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
+    console.log(`[EMAIL OTP] Email OTP for user ${req.user!.id} (${email}): ${otp}`);
+
+    res.json({ success: true, message: "OTP sent successfully", otp });
+  } catch (err: any) {
+    console.error("sendEmailOtp error:", err);
+    res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+// ─── POST /api/jobseeker/registration/verify-email-otp ────────────────────
+export const verifyEmailOtp = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { otp, email } = req.body;
+    if (!otp) {
+      res.status(400).json({ success: false, message: "OTP is required" });
+      return;
+    }
+
+    // Retrieve User document including select: false fields
+    const user = await User.findById(req.user!.id).select("+emailOtp +emailOtpExpiry");
+    if (!user) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    if (!user.emailOtp || !user.emailOtpExpiry) {
+      res.status(400).json({ success: false, message: "No OTP sent for this email address" });
+      return;
+    }
+
+    if (user.emailOtpExpiry < new Date()) {
+      res.status(400).json({ success: false, message: "OTP has expired" });
+      return;
+    }
+
+    if (user.emailOtp !== otp) {
+      res.status(400).json({ success: false, message: "Invalid OTP" });
+      return;
+    }
+
+    // Verification succeeded
+    user.isEmailVerified = true;
+    user.emailOtp = undefined;
+    user.emailOtpExpiry = undefined;
+    if (email && email.toLowerCase() !== user.email) {
+      user.email = email.toLowerCase();
+    }
+    await user.save();
+
+    res.json({ success: true, message: "Email verified successfully" });
+  } catch (err: any) {
+    console.error("verifyEmailOtp error:", err);
     res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
   }
 };
@@ -378,13 +475,24 @@ export const saveSkills = async (
       return;
     }
 
-    const { skills, languages } = req.body;
+    const { skills, languages, educationDetails } = req.body;
 
     Object.assign(profile, {
       skills:    Array.isArray(skills) ? skills : JSON.parse(skills || "[]"),
       languages: Array.isArray(languages) ? languages : JSON.parse(languages || "[]"),
       registrationStep: Math.max(profile.registrationStep, 7),
     });
+
+    if (educationDetails) {
+      profile.educationDetails = {
+        ...profile.educationDetails,
+        postgraduate: {
+          ...profile.educationDetails?.postgraduate,
+          ...educationDetails.postgraduate,
+        }
+      } as any;
+      profile.markModified("educationDetails");
+    }
 
     await profile.save();
     res.json({ success: true, message: "Skills saved" });

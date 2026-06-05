@@ -5,13 +5,30 @@ import JobApplication from "../../models/JobApplication";
 import User from "../../models/User";
 import Notification from "../../models/Notification";
 import { AuthRequest } from "../../types";
+import { sendOtpViaMSG91, verifyOtpViaMSG91, sendEmailOtpViaMSG91 } from "../../services/msg91";
 
 // GET /api/agency/profile
 export const getAgencyProfile = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const profile = await AgencyProfile.findOne({ user: req.user!.id }).lean();
-    res.json({ success: true, profile });
-  } catch {
+    const userDoc = await User.findById(req.user!.id).select("name email isEmailVerified").lean();
+
+    res.json({
+      success: true,
+      profile: profile ? {
+        ...profile,
+        email: userDoc?.email ?? profile.email ?? "",
+        isEmailVerified: userDoc?.isEmailVerified ?? false,
+      } : {
+        user: req.user!.id,
+        companyName: userDoc?.name ?? "",
+        email: userDoc?.email ?? "",
+        isEmailVerified: userDoc?.isEmailVerified ?? false,
+        isPhoneVerified: false,
+      }
+    });
+  } catch (err) {
+    console.error("getAgencyProfile error:", err);
     res.status(500).json({ success: false, message: "Failed to fetch profile" });
   }
 };
@@ -23,6 +40,7 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
       companyName, industry, size, foundedYear, website, email, phone,
       address, city, state, pincode, description, missionStatement,
       visionStatement, gstNumber, panNumber,
+      isPhoneVerified, isEmailVerified
     } = req.body;
 
     if (!companyName) {
@@ -30,19 +48,104 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
       return;
     }
 
-    const profile = await AgencyProfile.findOneAndUpdate(
-      { user: req.user!.id },
-      {
+    const userDoc = await User.findById(req.user!.id);
+    if (!userDoc) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    let profile = await AgencyProfile.findOne({ user: req.user!.id });
+
+    // Handle email update check
+    if (email && email.trim().toLowerCase() !== userDoc.email) {
+      if (!isEmailVerified && !userDoc.isEmailVerified) {
+        res.status(400).json({ success: false, message: "Please verify your new email first" });
+        return;
+      }
+      
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        res.status(400).json({ success: false, message: "Invalid email format" });
+        return;
+      }
+
+      const taken = await User.findOne({ email: email.trim().toLowerCase(), _id: { $ne: req.user!.id } });
+      if (taken) {
+        res.status(409).json({ success: false, message: "Email already in use" });
+        return;
+      }
+
+      userDoc.email = email.trim().toLowerCase();
+      userDoc.isEmailVerified = true;
+      await userDoc.save();
+    }
+
+    // Handle phone update check
+    if (phone && phone.trim() !== (profile?.phone || "")) {
+      if (!isPhoneVerified && !profile?.isPhoneVerified) {
+        res.status(400).json({ success: false, message: "Please verify your new mobile number first" });
+        return;
+      }
+      
+      const phoneRegex = /^\d{10}$/;
+      if (!phoneRegex.test(phone)) {
+        res.status(400).json({ success: false, message: "Phone number must be exactly 10 digits" });
+        return;
+      }
+
+      const taken = await User.findOne({ phone: phone.trim(), _id: { $ne: req.user!.id } });
+      if (taken) {
+        res.status(409).json({ success: false, message: "Mobile number is already registered by another account" });
+        return;
+      }
+
+      userDoc.phone = phone.trim();
+      await userDoc.save();
+    }
+
+    if (!profile) {
+      profile = new AgencyProfile({
         user: req.user!.id,
+        companyName,
+        industry,
+        size,
+        foundedYear,
+        website,
+        email,
+        phone,
+        address,
+        city,
+        state,
+        pincode,
+        description,
+        missionStatement,
+        visionStatement,
+        gstNumber,
+        panNumber,
+        isPhoneVerified: !!isPhoneVerified,
+      });
+    } else {
+      Object.assign(profile, {
         companyName, industry, size, foundedYear, website, email, phone,
         address, city, state, pincode, description, missionStatement,
         visionStatement, gstNumber, panNumber,
-      },
-      { new: true, upsert: true, runValidators: true }
-    );
+        ...(isPhoneVerified !== undefined && { isPhoneVerified: !!isPhoneVerified }),
+      });
+    }
 
-    res.json({ success: true, message: "Profile saved successfully", profile });
-  } catch {
+    await profile.save();
+
+    res.json({
+      success: true,
+      message: "Profile saved successfully",
+      profile: {
+        ...profile.toObject(),
+        email: userDoc.email,
+        isEmailVerified: userDoc.isEmailVerified,
+      }
+    });
+  } catch (err: any) {
+    console.error("upsertAgencyProfile error:", err);
     res.status(500).json({ success: false, message: "Failed to save profile" });
   }
 };
@@ -380,5 +483,204 @@ export const updateAgencyApplicationStatus = async (req: AuthRequest, res: Respo
     res.json({ success: true, message: "Application status updated", application: { ...application, _id: application._id.toString() } });
   } catch {
     res.status(500).json({ success: false, message: "Failed to update application status" });
+  }
+};
+
+// POST /api/agency/profile/send-otp
+export const sendAgencyMobileOtp = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const profile = await AgencyProfile.findOne({ user: req.user!.id });
+    if (!profile) {
+      res.status(404).json({ success: false, message: "Agency profile not found. Please save profile details first." });
+      return;
+    }
+
+    const { mobile } = req.body;
+    if (!mobile || mobile.trim().length !== 10) {
+      res.status(400).json({ success: false, message: "Valid 10-digit mobile number is required" });
+      return;
+    }
+
+    // Check if phone number is already registered by another user
+    const existingUser = await User.findOne({ phone: mobile, _id: { $ne: req.user!.id } });
+    if (existingUser) {
+      res.status(409).json({ success: false, message: "Mobile number is already registered" });
+      return;
+    }
+
+    const localOtp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    try {
+      await sendOtpViaMSG91(mobile);
+    } catch (err: any) {
+      console.warn(`[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`);
+    }
+
+    console.log(`[SMS OTP] Mobile OTP for agency ${req.user!.id} (${mobile}): ${localOtp}`);
+    
+    profile.phone = mobile;
+    profile.phoneOtp = localOtp;
+    profile.phoneOtpExpiry = expiry;
+    profile.isPhoneVerified = false;
+    await profile.save();
+
+    res.json({ success: true, message: "OTP sent successfully", otp: localOtp });
+  } catch (err: any) {
+    console.error("sendAgencyMobileOtp error:", err);
+    res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+// POST /api/agency/profile/verify-otp
+export const verifyAgencyMobileOtp = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const profile = await AgencyProfile.findOne({ user: req.user!.id });
+    if (!profile) {
+      res.status(404).json({ success: false, message: "Agency profile not found" });
+      return;
+    }
+
+    const { otp } = req.body;
+    if (!otp) {
+      res.status(400).json({ success: false, message: "OTP is required" });
+      return;
+    }
+
+    if (!profile.phone) {
+      res.status(400).json({ success: false, message: "No mobile number on file. Please send OTP first." });
+      return;
+    }
+
+    if (!profile.phoneOtp || !profile.phoneOtpExpiry) {
+      res.status(400).json({ success: false, message: "No OTP sent for this number" });
+      return;
+    }
+    if (profile.phoneOtpExpiry < new Date()) {
+      res.status(400).json({ success: false, message: "OTP has expired" });
+      return;
+    }
+    if (profile.phoneOtp !== otp) {
+      res.status(400).json({ success: false, message: "Invalid OTP" });
+      return;
+    }
+
+    profile.isPhoneVerified = true;
+    profile.phoneOtp = undefined;
+    profile.phoneOtpExpiry = undefined;
+
+    await profile.save();
+
+    // Sync the verified phone number to the User document
+    try {
+      await User.findByIdAndUpdate(req.user!.id, { phone: profile.phone });
+    } catch (err) {
+      console.error("Failed to sync verified phone number to User:", err);
+    }
+
+    res.json({ success: true, message: "Mobile number verified successfully", profile });
+  } catch (err: any) {
+    console.error("verifyAgencyMobileOtp error:", err);
+    res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
+  }
+};
+
+// POST /api/agency/profile/send-email-otp
+export const sendAgencyEmailOtp = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { email } = req.body;
+    if (!email) {
+      res.status(400).json({ success: false, message: "Email is required" });
+      return;
+    }
+
+    // Check if email is already registered by another user
+    const existingUser = await User.findOne({ email: email.toLowerCase(), _id: { $ne: req.user!.id } });
+    if (existingUser) {
+      res.status(409).json({ success: false, message: "Email is already in use by another account" });
+      return;
+    }
+
+    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
+
+    // Store in User document
+    await User.findByIdAndUpdate(req.user!.id, {
+      emailOtp: otp,
+      emailOtpExpiry: expiry
+    });
+
+    try {
+      await sendEmailOtpViaMSG91(email, otp);
+    } catch (err: any) {
+      console.warn(`[EMAIL OTP MSG91 FALLBACK] Failed to send email via MSG91 for ${email}: ${err.message}. Falling back to console OTP.`);
+    }
+
+    // Print to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
+    console.log(`[EMAIL OTP] Email OTP for agency user ${req.user!.id} (${email}): ${otp}`);
+
+    res.json({ success: true, message: "OTP sent successfully", otp });
+  } catch (err: any) {
+    console.error("sendAgencyEmailOtp error:", err);
+    res.status(500).json({ success: false, message: err.message || "Server error" });
+  }
+};
+
+// POST /api/agency/profile/verify-email-otp
+export const verifyAgencyEmailOtp = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { otp, email } = req.body;
+    if (!otp) {
+      res.status(400).json({ success: false, message: "OTP is required" });
+      return;
+    }
+
+    // Retrieve User document including select: false fields
+    const user = await User.findById(req.user!.id).select("+emailOtp +emailOtpExpiry");
+    if (!user) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    if (!user.emailOtp || !user.emailOtpExpiry) {
+      res.status(400).json({ success: false, message: "No OTP sent for this email address" });
+      return;
+    }
+
+    if (user.emailOtpExpiry < new Date()) {
+      res.status(400).json({ success: false, message: "OTP has expired" });
+      return;
+    }
+
+    if (user.emailOtp !== otp) {
+      res.status(400).json({ success: false, message: "Invalid OTP" });
+      return;
+    }
+
+    // Verification succeeded
+    user.isEmailVerified = true;
+    user.emailOtp = undefined;
+    user.emailOtpExpiry = undefined;
+    if (email && email.toLowerCase() !== user.email) {
+      user.email = email.toLowerCase();
+    }
+    await user.save();
+
+    res.json({ success: true, message: "Email verified successfully" });
+  } catch (err: any) {
+    console.error("verifyAgencyEmailOtp error:", err);
+    res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
   }
 };
