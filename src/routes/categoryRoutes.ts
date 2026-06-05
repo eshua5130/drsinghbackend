@@ -1,6 +1,7 @@
 import { Router } from "express";
 import {
   getCategories,
+  getSkillsByCategory,
   createCategory,
   updateCategory,
   deleteCategory,
@@ -11,6 +12,7 @@ const router = Router();
 
 // Public: get categories
 router.get("/", getCategories);
+router.get("/skills-by-category", getSkillsByCategory);
 
 // Admin: manage categories
 router.post("/admin", protect, requireRole("admin"), createCategory);

@@ -272,7 +272,7 @@ export function scoreCandidate(
  */
 export async function matchCandidatesForJob(
   job: IJob,
-  minScore = 40
+  minScore = 50
 ): Promise<MatchResult[]> {
   const JobseekerProfile = (await import("../models/JobseekerProfile")).default;
   const User             = (await import("../models/User")).default;

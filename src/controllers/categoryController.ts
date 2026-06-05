@@ -19,6 +19,38 @@ export const getCategories = async (req: Request, res: Response): Promise<void> 
   }
 };
 
+// Public: Get skills by category name
+export const getSkillsByCategory = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { category } = req.query;
+    if (!category) {
+      res.status(400).json({ success: false, message: "Category query parameter is required" });
+      return;
+    }
+
+    const matchedCategory = await Category.findOne({
+      name: { $regex: new RegExp(`^${String(category).trim()}$`, "i") }
+    });
+
+    if (!matchedCategory) {
+      res.status(404).json({ success: false, message: "Category not found" });
+      return;
+    }
+
+    res.status(200).json({
+      success: true,
+      categoryName: matchedCategory.name,
+      skills: matchedCategory.skills,
+      subsections: matchedCategory.subsections || []
+    });
+  } catch (error: any) {
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch skills by category",
+    });
+  }
+};
+
 // Admin: Create a new category
 export const createCategory = async (req: Request, res: Response): Promise<void> => {
   try {
@@ -157,6 +189,12 @@ export const deleteCategory = async (req: Request, res: Response): Promise<void>
 // Database seed function
 export const seedDefaultCategories = async (): Promise<void> => {
   try {
+    const count = await Category.countDocuments();
+    if (count > 0) {
+      console.log("Categories collection already has records. Skipping default categories seeding.");
+      return;
+    }
+
     const defaultCategories = [
       {
         name: "Doctor",
@@ -324,18 +362,12 @@ export const seedDefaultCategories = async (): Promise<void> => {
     ];
 
     for (const cat of defaultCategories) {
-      await Category.findOneAndUpdate(
-        { name: cat.name },
-        {
-          $set: {
-            skills: cat.skills,
-            subsections: cat.subsections
-          }
-        },
-        { upsert: true, new: true }
-      );
+      const existing = await Category.findOne({ name: cat.name });
+      if (!existing) {
+        await Category.create(cat);
+      }
     }
-    console.log("Database seeded with default professional categories, subsections, and skills (upserted).");
+    console.log("Database seeded with default professional categories, subsections, and skills (only missing ones seeded).");
   } catch (error) {
     console.error("Failed to seed default categories:", error);
   }

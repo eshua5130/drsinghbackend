@@ -61,10 +61,10 @@ export const getJobs = async (req: AuthRequest, res: Response): Promise<void> =>
       Job.countDocuments(filter),
     ]);
 
-    // Attach matched candidate counts per job
+    // Attach matched candidate counts per job (min 50% match score)
     const jobIds = jobs.map(j => j._id);
     const matchCounts = await JobApplication.aggregate([
-      { $match: { jobId: { $in: jobIds }, applicationSource: "auto-matched" } },
+      { $match: { jobId: { $in: jobIds }, applicationSource: "auto-matched", matchPercentage: { $gte: 50 } } },
       { $group: { _id: "$jobId", count: { $sum: 1 } } },
     ]);
     const matchCountMap: Record<string, number> = {};
@@ -184,7 +184,7 @@ export const approveJob = async (req: AuthRequest, res: Response): Promise<void>
     await job.save();
 
     // Run auto-matching
-    const matches = await matchCandidatesForJob(job, 40);
+    const matches = await matchCandidatesForJob(job, 50);
 
     // Remove old auto-matched records for this job (in case of re-run)
     await JobApplication.deleteMany({ jobId: id, applicationSource: "auto-matched" });
@@ -275,7 +275,11 @@ export const getApplications = async (req: AuthRequest, res: Response): Promise<
     console.log(`[getApplications] Found manual applications: ${applications.length}`);
 
     // ── Auto-matched candidates (always returned, no search filter on matched)
-    const matchedFilter: Record<string, unknown> = { jobId: jobIdObj, applicationSource: "auto-matched" };
+    const matchedFilter: Record<string, unknown> = {
+      jobId: jobIdObj,
+      applicationSource: "auto-matched",
+      matchPercentage: { $gte: 50 }
+    };
     if (status) matchedFilter.status = status;
     
     console.log(`[getApplications] matchedFilter:`, matchedFilter);
@@ -358,7 +362,7 @@ export const getApplications = async (req: AuthRequest, res: Response): Promise<
     const deduplicatedMatched = enrichedMatchedAll.filter(c => {
       const uId = c.userId?.toString();
       const email = c.email?.toLowerCase().trim();
-      return !manualUserIdsSet.has(uId) && !manualEmailsSet.has(email);
+      return !manualUserIdsSet.has(uId) && !manualEmailsSet.has(email) && c.matchPercentage >= 50;
     });
 
     res.json({
