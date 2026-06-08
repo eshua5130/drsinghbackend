@@ -471,6 +471,12 @@ export const applyInternship = async (req: AuthRequest, res: Response): Promise<
     const { id } = req.params;
     const { resumeUrl, coverLetter } = req.body;
 
+    const resolvedCoverLetter = (coverLetter ?? "").trim();
+    if (!resolvedCoverLetter) {
+      res.status(400).json({ success: false, message: "Cover letter is required." });
+      return;
+    }
+
     let internship = await Internship.findOne({ _id: id, status: "Active" });
     let applicationFee = 0;
     if (!internship) {
@@ -547,7 +553,7 @@ export const applyInternship = async (req: AuthRequest, res: Response): Promise<
       university: resolvedUniversity,
       graduationYear: resolvedGraduationYear,
       resumeUrl: finalResumeUrl,
-      coverLetter,
+      coverLetter: resolvedCoverLetter,
       status: initialStatus,
       originalFee: applicationFee,
       finalFee: applicationFee,

@@ -7,6 +7,7 @@ export type UserStatus = "active" | "pending" | "suspended";
 export const FRONTEND_ROLE_MAP: Record<string, UserRole> = {
   "Job Seeker": "jobseeker",
   "Company":    "agency",
+  "Employer":   "agency",
   "Student":    "student",
   "Admin":      "admin",
 };

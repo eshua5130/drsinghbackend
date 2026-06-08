@@ -1,6 +1,6 @@
 import { Response } from "express";
 import AgencyProfile from "../../models/AgencyProfile";
-import Job from "../../models/Job";
+import Job, { formatExperience } from "../../models/Job";
 import JobApplication from "../../models/JobApplication";
 import User from "../../models/User";
 import Notification from "../../models/Notification";
@@ -285,7 +285,7 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
     const {
       title, location, salary, jobType, category, department, description, requirements,
       responsibilities, niceToHave, skills, benefits, workMode, employmentLevel,
-      experience, education, status,
+      minExperience, maxExperience, education, status,
     } = req.body;
 
     if (!title || !location || !jobType || !category || !description || !requirements) {
@@ -297,6 +297,10 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
     if (!directJobpost && finalStatus === "Active") {
       finalStatus = "Pending";
     }
+
+    const minExp = minExperience !== undefined ? Number(minExperience) : 0;
+    const maxExp = maxExperience !== undefined ? Number(maxExperience) : 0;
+    const computedExperience = formatExperience(minExp, maxExp);
 
     const job = await Job.create({
       title,
@@ -314,7 +318,9 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
       benefits,
       workMode,
       employmentLevel,
-      experience,
+      minExperience: minExp,
+      maxExperience: maxExp,
+      experience: computedExperience,
       education,
       status: finalStatus,
       postedBy: req.user!.id,
@@ -347,6 +353,12 @@ export const updateAgencyJob = async (req: AuthRequest, res: Response): Promise<
     const updates = { ...req.body };
     if (updates.status === "Active" && !directJobpost) {
       updates.status = "Pending";
+    }
+
+    if (updates.minExperience !== undefined || updates.maxExperience !== undefined) {
+      const minExp = Number(updates.minExperience) || 0;
+      const maxExp = Number(updates.maxExperience) || 0;
+      updates.experience = formatExperience(minExp, maxExp);
     }
 
     const job = await Job.findOneAndUpdate(

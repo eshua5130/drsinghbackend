@@ -197,6 +197,10 @@ export const applyForJob = async (
 
     // 6. Read cover letter from body
     const coverLetter: string = (req.body.coverLetter ?? "").trim();
+    if (!coverLetter) {
+      res.status(400).json({ success: false, message: "Cover letter is required." });
+      return;
+    }
 
     // 7. Resolve user info from profile
     const user = await User.findById(req.user!.id).select("name email phone").lean();

@@ -37,6 +37,14 @@ export const requireRole = (...roles: UserRole[]) => {
   };
 };
 
+export const requireSuperAdmin = (req: AuthRequest, res: Response, next: NextFunction): void => {
+  if (!req.user || req.user.role !== "admin" || req.user.adminRoleId !== "superAdmin") {
+    res.status(403).json({ success: false, message: "Access denied. Super Admin role required." });
+    return;
+  }
+  next();
+};
+
 // Checks that the logged-in admin's role includes a specific permission.
 // Must be used after protect + requireRole("admin").
 export const requirePermission = (permission: string) => {

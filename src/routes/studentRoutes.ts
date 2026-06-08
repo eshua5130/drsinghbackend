@@ -18,6 +18,7 @@ import {
   requestRetake,
   getStudentCertificates,
   getStudentDashboard,
+  rateCourse,
 } from "../controllers/studentController";
 import { upload } from "../middleware/upload";
 
@@ -33,6 +34,7 @@ router.get("/courses", getStudentCourses);
 router.get("/courses/:id", getStudentCourseById);
 router.get("/courses/:id/content", getStudentCourseContent);
 router.post("/courses/:id/checkout", upload.fields([{ name: "receipt", maxCount: 1 }]), checkoutCourse);
+router.post("/courses/:id/rate", rateCourse);
 
 router.post("/courses/:id/lessons/:lessonId/complete", completeStudentLesson);
 router.post("/courses/:id/lessons/:lessonId/access", accessStudentLesson);

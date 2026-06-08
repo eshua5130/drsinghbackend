@@ -10,6 +10,9 @@ export interface IEnrollment extends Document {
   status: EnrollmentStatus;
   completedLessons: mongoose.Types.ObjectId[];
   lastAccessedLesson?: mongoose.Types.ObjectId;
+  rating?: number;
+  ratingComment?: string;
+  ratingDate?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,6 +26,9 @@ const enrollmentSchema = new Schema<IEnrollment>(
     status:             { type: String, enum: ["On Track", "Needs Attention", "Completed"], default: "On Track" },
     completedLessons:   [{ type: Schema.Types.ObjectId, ref: "CourseLesson" }],
     lastAccessedLesson: { type: Schema.Types.ObjectId, ref: "CourseLesson", default: null },
+    rating:             { type: Number, min: 1, max: 5 },
+    ratingComment:      { type: String, default: "" },
+    ratingDate:         { type: Date },
   },
   { timestamps: true }
 );

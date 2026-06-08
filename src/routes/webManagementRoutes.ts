@@ -12,6 +12,13 @@ import {
   createLeadership,
   updateLeadership,
   deleteLeadership,
+  getEnquiries,
+  getEnquiryById,
+  deleteEnquiry,
+  getBlogs,
+  createBlog,
+  updateBlog,
+  deleteBlog,
 } from "../controllers/admin/webManagementController";
 import { upload } from "../middleware/upload";
 
@@ -34,5 +41,16 @@ router.get("/leadership", getLeadership);
 router.post("/leadership", upload.single("image"), createLeadership);
 router.put("/leadership/:id", upload.single("image"), updateLeadership);
 router.delete("/leadership/:id", deleteLeadership);
+
+// Enquiry routes
+router.get("/enquiries", getEnquiries);
+router.get("/enquiries/:id", getEnquiryById);
+router.delete("/enquiries/:id", deleteEnquiry);
+
+// Blog routes
+router.get("/blogs", getBlogs);
+router.post("/blogs", upload.single("image"), createBlog);
+router.put("/blogs/:id", upload.single("image"), updateBlog);
+router.delete("/blogs/:id", deleteBlog);
 
 export default router;

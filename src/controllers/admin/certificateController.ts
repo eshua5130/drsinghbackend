@@ -21,7 +21,7 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
   try {
     // 1. All completed enrollments
     const completedEnrollments = await Enrollment.find({ status: "Completed" })
-      .populate<{ courseId: { _id: mongoose.Types.ObjectId; title: string; type: string } }>("courseId", "title type")
+      .populate<{ courseId: { _id: mongoose.Types.ObjectId; title: string; type: string; instructor: string } }>("courseId", "title type instructor")
       .populate<{ studentId: { _id: mongoose.Types.ObjectId; name: string; email: string } }>("studentId", "name email")
       .lean();
 
@@ -41,6 +41,7 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
         courseId:      e.courseId?._id?.toString() ?? "",
         courseName:    e.courseId?.title ?? "Unknown Course",
         courseType:    e.courseId?.type ?? "Course",
+        instructor:    e.courseId?.instructor ?? "",
         completedAt:   e.updatedAt,
         progress:      e.progress,
       }));
@@ -64,6 +65,8 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
         courseName:   c.courseId?.title ?? c.courseName,
         courseType:   c.courseId?.type ?? "Course",
         issuedAt:     c.issuedAt,
+        validityDate: c.validityDate,
+        courseDirector: c.courseDirector,
         issuedBy:     c.issuedBy?.name ?? "Admin",
         score:        c.score,
         grade:        c.grade,
@@ -77,7 +80,7 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
 // ─── POST /admin/certificates/issue ─────────────────────────────────────────
 export const issueCertificate = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { enrollmentId } = req.body;
+    const { enrollmentId, issueDate, validityDate, courseDirector } = req.body;
 
     if (!enrollmentId) {
       res.status(400).json({ success: false, message: "enrollmentId is required" });
@@ -121,7 +124,9 @@ export const issueCertificate = async (req: AuthRequest, res: Response): Promise
       courseId:      course._id,
       enrollmentId:  enrollment._id,
       certificateNo: certNo,
-      issuedAt:      new Date(),
+      issuedAt:      issueDate ? new Date(issueDate) : new Date(),
+      validityDate:  validityDate ? new Date(validityDate) : null,
+      courseDirector: courseDirector || "",
       issuedBy:      req.user!.id,
       courseName:    course.title,
       studentName:   student.name,
@@ -134,6 +139,8 @@ export const issueCertificate = async (req: AuthRequest, res: Response): Promise
         _id:           cert._id.toString(),
         certificateNo: cert.certificateNo,
         issuedAt:      cert.issuedAt,
+        validityDate:  cert.validityDate,
+        courseDirector: cert.courseDirector,
         studentName:   cert.studentName,
         courseName:    cert.courseName,
       },

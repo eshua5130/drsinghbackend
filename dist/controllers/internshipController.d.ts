@@ -1,0 +1,21 @@
+import { Response } from "express";
+import { AuthRequest } from "../types";
+export declare const createAgencyInternship: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getAgencyInternships: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getAgencyInternshipApplications: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const updateAgencyApplicationStatus: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getAdminInternships: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const approveInternship: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getAdminWaiverRequests: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const decideWaiverRequest: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentInternships: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentInternshipById: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentAppliedInternships: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const applyInternship: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const requestWaiver: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const checkoutInternship: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const updateInternship: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const deleteInternship: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getAdminInternshipApplications: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const updateAdminApplicationStatus: (req: AuthRequest, res: Response) => Promise<void>;
+//# sourceMappingURL=internshipController.d.ts.map

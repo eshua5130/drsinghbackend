@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { protect, requireRole } from "../middleware/auth";
+import { protect, requireRole, requireSuperAdmin } from "../middleware/auth";
 import {
   // Agency
   createAgencyInternship,
@@ -45,8 +45,8 @@ router.patch("/agency/applications/:appId/status", protect, requireRole("agency"
 // Admin routes
 router.get("/admin", protect, requireRole("admin"), getAdminInternships);
 router.patch("/admin/:id/approve", protect, requireRole("admin"), approveInternship);
-router.get("/admin/waivers", protect, requireRole("admin"), getAdminWaiverRequests);
-router.post("/admin/waivers/:appId/decide", protect, requireRole("admin"), decideWaiverRequest);
+router.get("/admin/waivers", protect, requireSuperAdmin, getAdminWaiverRequests);
+router.post("/admin/waivers/:appId/decide", protect, requireSuperAdmin, decideWaiverRequest);
 router.get("/admin/:id/applications", protect, requireRole("admin"), getAdminInternshipApplications);
 router.patch("/admin/applications/:appId/status", protect, requireRole("admin"), updateAdminApplicationStatus);
 

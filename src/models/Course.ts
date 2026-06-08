@@ -24,6 +24,7 @@ export interface ICourse extends Document {
   whatYoullLearn: string[];
   requirements: string[];
   skills: string[];
+  isFeatured: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -49,6 +50,7 @@ const courseSchema = new Schema<ICourse>(
     whatYoullLearn: { type: [String], default: [] },
     requirements:   { type: [String], default: [] },
     skills:         { type: [String], default: [] },
+    isFeatured:     { type: Boolean, default: false },
   },
   { timestamps: true }
 );

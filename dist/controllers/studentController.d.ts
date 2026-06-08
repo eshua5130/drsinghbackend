@@ -1,0 +1,21 @@
+import { Response } from "express";
+import { AuthRequest } from "../types";
+export declare const checkoutCourse: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentCourses: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentCourseById: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentCourseContent: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentEnrollments: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const completeStudentLesson: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const accessStudentLesson: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentActivities: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getLessonQuestions: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const submitAssessment: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentAssignedTests: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentAssignedTestById: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentAssignedTestQuestions: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const submitStudentAssignedTest: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const requestRetake: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentCertificates: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getStudentDashboard: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const rateCourse: (req: AuthRequest, res: Response) => Promise<void>;
+//# sourceMappingURL=studentController.d.ts.map

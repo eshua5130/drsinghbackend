@@ -258,7 +258,7 @@ export const savePersonalDetails = async (
       dateOfBirth, address, district, state, pinCode, mobile, category,
     } = req.body;
 
-    if (!firstName || !lastName || !fatherFirstName || !fatherLastName || !dateOfBirth || !address || !district || !state || !pinCode || !mobile || !category) {
+    if (!firstName || !fatherFirstName || !fatherLastName || !dateOfBirth || !address || !district || !state || !pinCode || !mobile || !category) {
       res.status(400).json({ success: false, message: "All required fields must be filled" });
       return;
     }
@@ -286,10 +286,9 @@ export const savePersonalDetails = async (
     await profile.save();
 
     // Sync User display name from firstName and lastName
-    if (firstName && lastName) {
-      await User.findByIdAndUpdate(req.user!.id, {
-        name: `${firstName} ${lastName}`.trim(),
-      });
+    if (firstName) {
+      const name = lastName ? `${firstName} ${lastName}`.trim() : firstName.trim();
+      await User.findByIdAndUpdate(req.user!.id, { name });
     }
 
     res.json({ success: true, message: "Personal details saved", profile });

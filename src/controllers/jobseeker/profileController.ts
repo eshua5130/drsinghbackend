@@ -112,8 +112,10 @@ export const updateProfile = async (
     await profile.save();
 
     // Sync display name on User doc
-    if (firstName && lastName) {
-      userDoc.name = `${firstName} ${lastName}`.trim();
+    if (firstName !== undefined || lastName !== undefined) {
+      const fName = firstName !== undefined ? firstName : (profile.firstName || "");
+      const lName = lastName !== undefined ? lastName : (profile.lastName || "");
+      userDoc.name = `${fName} ${lName}`.trim();
       await userDoc.save();
     }
 

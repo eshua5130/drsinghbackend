@@ -201,7 +201,10 @@ export function scoreCandidate(
   const titleFit = pastTitles.length === 0 || maxTitleKeywordMatches > 0;
 
   // ── 4. Experience Compatibility Score /15
-  const reqYears  = parseExperienceYears(job.experience);
+  // Use numeric fields directly; fall back to string parsing for legacy records
+  const reqYears  = (job.minExperience !== undefined && job.minExperience !== null)
+    ? job.minExperience
+    : parseExperienceYears(job.experience);
   const candYears = candidateExperienceYears(profile);
   let expScore = 0;
   if (reqYears === 0) {

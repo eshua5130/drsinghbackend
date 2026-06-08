@@ -44,7 +44,6 @@ export async function maybeUpload(
 export function isStep1ProfileValid(profile: any): boolean {
   return !!(
     profile.firstName?.trim() &&
-    profile.lastName?.trim() &&
     profile.fatherFirstName?.trim() &&
     profile.fatherLastName?.trim() &&
     profile.dateOfBirth?.trim() &&

@@ -20,6 +20,8 @@ export interface IJob extends Document {
   benefits?: string[];
   workMode?: WorkMode;
   employmentLevel?: string;
+  minExperience?: number;
+  maxExperience?: number;
   experience?: string;
   education?: string;
   status: JobStatus;
@@ -28,6 +30,7 @@ export interface IJob extends Document {
   postedBy?: mongoose.Types.ObjectId;
   organization?: mongoose.Types.ObjectId;
   isDirectPost: boolean;   // true = bypassed admin approval (directJobpost agency)
+  isFeatured: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +56,8 @@ const jobSchema = new Schema<IJob>(
     benefits: [{ type: String }],
     workMode: { type: String, enum: ["On-site", "Remote", "Hybrid"] },
     employmentLevel: { type: String },
+    minExperience: { type: Number, default: 0 },
+    maxExperience: { type: Number, default: 0 },
     experience: { type: String },
     education: { type: String },
     status: {
@@ -65,8 +70,23 @@ const jobSchema = new Schema<IJob>(
     postedBy: { type: Schema.Types.ObjectId, ref: "User" },
     organization: { type: Schema.Types.ObjectId, ref: "AgencyProfile" },
     isDirectPost: { type: Boolean, default: false },
+    isFeatured: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
 
+export function formatExperience(min: number, max: number): string {
+  if (min === 0 && max === 0) return "Fresher";
+  if (min === max) return `${min} ${min === 1 ? "Year" : "Years"}`;
+  return `${min}-${max} Years`;
+}
+
+jobSchema.pre("save", function (next) {
+  if (this.minExperience !== undefined && this.maxExperience !== undefined) {
+    this.experience = formatExperience(this.minExperience, this.maxExperience);
+  }
+  next();
+});
+
 export default mongoose.model<IJob>("Job", jobSchema);
+

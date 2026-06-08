@@ -343,7 +343,7 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
         rank: i + 1,
         name: c.title,
         meta: `${courseEnrolled} students`,
-        revenue: `$${courseRev.toLocaleString()}`,
+        revenue: `₹${courseRev.toLocaleString()}`,
         rating: c.rating ? c.rating.toFixed(1) : "0.0"
       };
     });
@@ -396,7 +396,7 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
       },
       {
         label: "Avg. Transaction",
-        value: `$${avgTxVal}`,
+        value: `₹${avgTxVal}`,
         note: "From verified payments",
         icon: "DollarSign",
         iconBg: "bg-violet-50",
@@ -431,7 +431,11 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
 
 export const getPayments = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { search, type, status } = req.query as Record<string, string>;
+    const { search, type, status, page, limit } = req.query as Record<string, string>;
+
+    const pageNum = parseInt(page) || 1;
+    const limitNum = parseInt(limit) || 10;
+    const skip = (pageNum - 1) * limitNum;
 
     const filter: Record<string, any> = {};
 
@@ -483,11 +487,15 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       ];
     }
 
+    const totalPayments = await Payment.countDocuments(filter);
+
     const rawPayments = await Payment.find(filter)
       .populate("user", "name email")
       .populate("courseId", "title price")
       .populate("internshipId", "title fee")
       .sort("-createdAt")
+      .skip(skip)
+      .limit(limitNum)
       .lean();
 
     const formattedPayments = rawPayments.map((p: any) => {
@@ -559,7 +567,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         label: "Total Revenue",
         value: `₹${totalRevenue.toLocaleString()}`,
         change: 0,
-        icon: "DollarSign",
+        icon: "IndianRupee",
         iconBg: "bg-blue-50",
         iconColor: "text-blue-600",
       },
@@ -598,6 +606,10 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
     res.status(200).json({
       success: true,
       payments: formattedPayments,
+      total: totalPayments,
+      totalPages: Math.ceil(totalPayments / limitNum),
+      currentPage: pageNum,
+      limit: limitNum,
       stats: {
         mainStats,
         statusStats,

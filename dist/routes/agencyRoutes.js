@@ -1,0 +1,24 @@
+"use strict";
+Object.defineProperty(exports, "__esModule", { value: true });
+const express_1 = require("express");
+const agencyController_1 = require("../controllers/agency/agencyController");
+const auth_1 = require("../middleware/auth");
+const router = (0, express_1.Router)();
+router.use(auth_1.protect, (0, auth_1.requireRole)("agency"));
+router.get("/profile", agencyController_1.getAgencyProfile);
+router.post("/profile", agencyController_1.upsertAgencyProfile);
+router.put("/profile", agencyController_1.upsertAgencyProfile);
+router.post("/profile/send-otp", agencyController_1.sendAgencyMobileOtp);
+router.post("/profile/verify-otp", agencyController_1.verifyAgencyMobileOtp);
+router.post("/profile/send-email-otp", agencyController_1.sendAgencyEmailOtp);
+router.post("/profile/verify-email-otp", agencyController_1.verifyAgencyEmailOtp);
+router.get("/stats", agencyController_1.getAgencyStats);
+router.get("/jobs", agencyController_1.getAgencyJobs);
+router.get("/jobs/:id", agencyController_1.getAgencyJobById);
+router.post("/jobs", agencyController_1.createAgencyJob);
+router.put("/jobs/:id", agencyController_1.updateAgencyJob);
+router.delete("/jobs/:id", agencyController_1.deleteAgencyJob);
+router.get("/jobs/:id/applications", agencyController_1.getAgencyJobApplications);
+router.patch("/jobs/:id/applications/:appId/status", agencyController_1.updateAgencyApplicationStatus);
+exports.default = router;
+//# sourceMappingURL=agencyRoutes.js.map

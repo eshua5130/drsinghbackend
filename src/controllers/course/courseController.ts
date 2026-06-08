@@ -46,6 +46,7 @@ export const getCourses = async (req: AuthRequest, res: ExpressResponse): Promis
     if (type)   filter.type   = type;
     if (level)  filter.level  = level;
     if (status) filter.status = status;
+    if (req.query.isFeatured) filter.isFeatured = req.query.isFeatured === "true";
     if (search) {
       filter.$or = [
         { title:      { $regex: search, $options: "i" } },
@@ -77,7 +78,7 @@ export const getCourses = async (req: AuthRequest, res: ExpressResponse): Promis
 
 export const createCourse = async (req: AuthRequest, res: ExpressResponse): Promise<void> => {
   try {
-    const { title, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, whatYoullLearn, requirements, skills } = req.body;
+    const { title, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, whatYoullLearn, requirements, skills, isFeatured } = req.body;
 
     if (!title || !provider || !instructor || !type || !level || !duration || !maxStudents || price === undefined) {
       res.status(400).json({ success: false, message: "Required fields missing" });
@@ -115,6 +116,7 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
       whatYoullLearn: parseArray(whatYoullLearn),
       requirements: parseArray(requirements),
       skills: parseArray(skills),
+      isFeatured: !!isFeatured,
     });
 
     res.status(201).json({ success: true, message: "Course created successfully", course: serialize(course.toObject()) });

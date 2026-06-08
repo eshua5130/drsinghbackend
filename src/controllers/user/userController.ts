@@ -38,6 +38,14 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
     const filter: Record<string, any> = {};
     if (userType) {
       filter.userType = resolveRole(userType) ?? userType;
+      if (filter.userType === "admin") {
+        const superAdminRole = await Role.findOne({ name: "Super Admin" }).select("_id").lean();
+        const excludeRoles = ["superAdmin"];
+        if (superAdminRole) {
+          excludeRoles.push(superAdminRole._id.toString());
+        }
+        filter.adminRole = { $nin: excludeRoles };
+      }
     } else {
       filter.userType = { $ne: "admin" };
     }

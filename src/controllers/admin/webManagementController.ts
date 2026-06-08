@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import FAQ from "../../models/FAQ";
 import Testimonial from "../../models/Testimonial";
 import Leadership from "../../models/Leadership";
+import ContactInquiry from "../../models/ContactInquiry";
+import Blog from "../../models/Blog";
 import { uploadToR2 } from "../../utils/s3";
 
 // ==========================================
@@ -277,5 +279,132 @@ export const deleteLeadership = async (req: Request, res: Response): Promise<voi
     res.status(200).json({ success: true, message: "Leadership member deleted successfully" });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || "Failed to delete leadership member" });
+  }
+};
+
+// ==========================================
+// Enquiry Admin
+// ==========================================
+
+export const getEnquiries = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const enquiries = await ContactInquiry.find().sort({ createdAt: -1 });
+    res.status(200).json({ success: true, enquiries });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch enquiries" });
+  }
+};
+
+export const getEnquiryById = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const enquiry = await ContactInquiry.findById(id);
+    if (!enquiry) {
+      res.status(404).json({ success: false, message: "Enquiry not found" });
+      return;
+    }
+    res.status(200).json({ success: true, enquiry });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch enquiry" });
+  }
+};
+
+export const deleteEnquiry = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const enquiry = await ContactInquiry.findByIdAndDelete(id);
+    if (!enquiry) {
+      res.status(404).json({ success: false, message: "Enquiry not found" });
+      return;
+    }
+    res.status(200).json({ success: true, message: "Enquiry deleted successfully" });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to delete enquiry" });
+  }
+};
+
+// ==========================================
+// Blog Admin CRUD
+// ==========================================
+
+export const getBlogs = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const blogs = await Blog.find().sort({ createdAt: -1 });
+    res.status(200).json({ success: true, blogs });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch blogs" });
+  }
+};
+
+export const createBlog = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { title, slug, content, author, status } = req.body;
+
+    if (!title || !content || !author) {
+      res.status(400).json({ success: false, message: "Title, content, and author are required" });
+      return;
+    }
+
+    let imageUrl = "";
+    if (req.file) {
+      imageUrl = await uploadToR2(req.file, "blogs");
+    }
+
+    const blog = await Blog.create({
+      title,
+      slug: slug || undefined, // Mongoose will generate if undefined
+      content,
+      author,
+      image: imageUrl,
+      status: status || "Draft",
+    });
+
+    res.status(201).json({ success: true, message: "Blog created successfully", blog });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to create blog" });
+  }
+};
+
+export const updateBlog = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { title, slug, content, author, status } = req.body;
+
+    const blog = await Blog.findById(id);
+    if (!blog) {
+      res.status(404).json({ success: false, message: "Blog not found" });
+      return;
+    }
+
+    if (title !== undefined) blog.title = title;
+    if (slug !== undefined) blog.slug = slug;
+    if (content !== undefined) blog.content = content;
+    if (author !== undefined) blog.author = author;
+    if (status !== undefined) blog.status = status;
+
+    if (req.file) {
+      blog.image = await uploadToR2(req.file, "blogs");
+    }
+
+    await blog.save();
+    res.status(200).json({ success: true, message: "Blog updated successfully", blog });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to update blog" });
+  }
+};
+
+export const deleteBlog = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const blog = await Blog.findByIdAndDelete(id);
+
+    if (!blog) {
+      res.status(404).json({ success: false, message: "Blog not found" });
+      return;
+    }
+
+    res.status(200).json({ success: true, message: "Blog deleted successfully" });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to delete blog" });
   }
 };

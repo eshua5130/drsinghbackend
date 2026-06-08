@@ -1,9 +1,10 @@
 import { Response } from "express";
-import Job from "../../models/Job";
+import Job, { formatExperience } from "../../models/Job";
 import JobApplication from "../../models/JobApplication";
 import Notification from "../../models/Notification";
 import { AuthRequest } from "../../types";
 import { matchCandidatesForJob, scoreCandidate } from "../../utils/matchingEngine";
+
 
 // ─── GET /admin/jobs/stats ─────────────────────────────────────────────────────
 export const getJobStats = async (_req: AuthRequest, res: Response): Promise<void> => {
@@ -44,6 +45,7 @@ export const getJobs = async (req: AuthRequest, res: Response): Promise<void> =>
     const filter: Record<string, unknown> = {};
     if (status)   filter.status   = status;
     if (category) filter.category = category;
+    if (req.query.isFeatured) filter.isFeatured = req.query.isFeatured === "true";
     if (search) {
       filter.$or = [
         { title:    { $regex: search, $options: "i" } },
@@ -94,7 +96,7 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
     const {
       title, company, location, salary, jobType, category, description, requirements,
       responsibilities, niceToHave, skills, benefits, status, workMode,
-      employmentLevel, experience, education,
+      employmentLevel, minExperience, maxExperience, education, isFeatured,
     } = req.body;
 
     if (!title || !company || !location || !jobType || !category || !description || !requirements) {
@@ -102,12 +104,17 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
       return;
     }
 
+    const minExp = minExperience !== undefined ? Number(minExperience) : 0;
+    const maxExp = maxExperience !== undefined ? Number(maxExperience) : 0;
+    const computedExperience = formatExperience(minExp, maxExp);
+
     const job = await Job.create({
       title, company, location, salary: salary || "", jobType, category, description,
       requirements, responsibilities, niceToHave, skills, benefits, workMode,
-      employmentLevel, experience, education,
+      employmentLevel, minExperience: minExp, maxExperience: maxExp, experience: computedExperience, education,
       status: status || "Draft",
       isDirectPost: false,
+      isFeatured: !!isFeatured,
     });
 
     res.status(201).json({
@@ -124,7 +131,13 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
 export const updateJob = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
     const { id } = req.params;
-    const updates = req.body;
+    const updates = { ...req.body };
+
+    if (updates.minExperience !== undefined && updates.maxExperience !== undefined) {
+      const minExp = Number(updates.minExperience) || 0;
+      const maxExp = Number(updates.maxExperience) || 0;
+      updates.experience = formatExperience(minExp, maxExp);
+    }
 
     const job = await Job.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
     if (!job) {
