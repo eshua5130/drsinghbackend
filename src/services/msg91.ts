@@ -23,7 +23,7 @@ interface Msg91Response {
  * @param mobile  10-digit Indian mobile number (without country code)
  * @returns       true on success, throws on failure
  */
-export async function sendOtpViaMSG91(mobile: string): Promise<void> {
+export async function sendOtpViaMSG91(mobile: string, customOtp?: string): Promise<void> {
   const authKey    = process.env.MSG91_AUTH_KEY;
   const templateId = process.env.MSG91_TEMPLATE_ID;
 
@@ -35,8 +35,11 @@ export async function sendOtpViaMSG91(mobile: string): Promise<void> {
 
   // MSG91 requires the number in international format without +
   const mobileWithCC = `91${mobile.trim()}`;
-
-  const url = `${MSG91_BASE}?template_id=${templateId}&mobile=${mobileWithCC}&authkey=${authKey}`;
+  let url = `${MSG91_BASE}?template_id=${templateId}&mobile=${mobileWithCC}&authkey=${authKey}&otp_length=6`;
+  
+  if (customOtp) {
+    url += `&otp=${customOtp}`;
+  }
 
   const response = await fetch(url, {
     method: "POST",

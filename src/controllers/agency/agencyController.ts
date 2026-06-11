@@ -541,7 +541,7 @@ export const sendAgencyMobileOtp = async (
     const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
 
     try {
-      await sendOtpViaMSG91(mobile);
+      await sendOtpViaMSG91(mobile, localOtp);
     } catch (err: any) {
       console.warn(`[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`);
     }
