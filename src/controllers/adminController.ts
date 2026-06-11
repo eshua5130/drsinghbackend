@@ -1,4 +1,5 @@
 import { Request, Response } from "express";
+import { AuthRequest } from "../types";
 import User from "../models/User";
 import Payment from "../models/Payment";
 import Job from "../models/Job";
@@ -836,8 +837,66 @@ export const getAdminDashboard = async (req: Request, res: Response): Promise<vo
   } catch (error: any) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch dashboard data",
+      message: error.message || "Failed to fetch admin dashboard data"
     });
   }
 };
 
+// PUT /api/admin/profile
+export const updateAdminProfile = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const userId = req.user?.id;
+    const { fullName, phone, username } = req.body;
+    
+    const user = await User.findById(userId);
+    if (!user) {
+      res.status(404).json({ success: false, message: "User not found" });
+      return;
+    }
+
+    if (fullName) user.name = fullName;
+    if (phone !== undefined) {
+      const phoneRegex = /^\d{10}$/;
+      if (phone && !phoneRegex.test(phone)) {
+        res.status(400).json({ success: false, message: "Phone number must be exactly 10 digits" });
+        return;
+      }
+      if (phone) {
+        const existingPhone = await User.findOne({ phone, _id: { $ne: userId } });
+        if (existingPhone) {
+          res.status(409).json({ success: false, message: "Phone number already in use" });
+          return;
+        }
+      }
+      user.phone = phone;
+    }
+    if (username !== undefined) {
+      if (username !== user.username) {
+        if (username) {
+          const taken = await User.findOne({ username });
+          if (taken) {
+            res.status(409).json({ success: false, message: "Username already taken" });
+            return;
+          }
+        }
+        user.username = username;
+      }
+    }
+    
+    await user.save();
+    
+    res.status(200).json({
+      success: true,
+      message: "Profile updated successfully",
+      user: {
+        name: user.name,
+        email: user.email,
+        phone: user.phone,
+        username: user.username,
+      }
+    });
+  } catch (error: any) {
+    console.error("updateAdminProfile error:", error);
+    res.status(500).json({ success: false, message: "Server error" });
+  }
+};

@@ -40,4 +40,14 @@ router.delete("/jobs/:id", deleteAgencyJob);
 router.get("/jobs/:id/applications", getAgencyJobApplications);
 router.patch("/jobs/:id/applications/:appId/status", updateAgencyApplicationStatus);
 
+import {
+  getNotifications,
+  markAllNotificationsAsRead,
+  markNotificationAsRead,
+} from "../controllers/jobseeker/notificationController";
+
+router.get("/notifications", getNotifications);
+router.post("/notifications/read-all", markAllNotificationsAsRead);
+router.patch("/notifications/:id/read", markNotificationAsRead);
+
 export default router;

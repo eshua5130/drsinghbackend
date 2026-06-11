@@ -3,6 +3,8 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
+import RedisStore from "rate-limit-redis";
+import redisClient from "./config/redisClient";
 import authRoutes   from "./routes/authRoutes";
 import adminRoutes  from "./routes/adminRoutes";
 import jobRoutes    from "./routes/jobRoutes";
@@ -21,20 +23,24 @@ import { protect, requireRole } from "./middleware/auth";
 
 const app: Application = express();
 
+app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3001", credentials: true }));
+
 // Security Middlewares
 app.use(helmet());
 
 // Rate Limiting
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 100, // Limit each IP to 100 requests per `window` (here, per 15 minutes)
+  max: process.env.NODE_ENV === "development" ? 5000 : 100, // Increase limit drastically for development
   message: "Too many requests from this IP, please try again later.",
   standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
   legacyHeaders: false, // Disable the `X-RateLimit-*` headers
+  store: new RedisStore({
+    sendCommand: (...args: string[]) => redisClient.call(args[0], ...args.slice(1)) as any,
+  }),
 });
 app.use(limiter);
 
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3001", credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());

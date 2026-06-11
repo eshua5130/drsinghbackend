@@ -429,21 +429,35 @@ export const getAgencyJobApplications = async (req: AuthRequest, res: Response):
       return;
     }
 
+    const appFilter: Record<string, unknown> = { jobId: req.params.id, applicationSource: { $ne: "auto-matched" } };
+    const matchedFilter: Record<string, unknown> = { jobId: req.params.id, applicationSource: "auto-matched" };
+
     const { search, status } = req.query as Record<string, string>;
-    const filter: Record<string, unknown> = { jobId: req.params.id };
-    if (status) filter.status = status;
+    if (status) {
+      appFilter.status = status;
+      matchedFilter.status = status;
+    }
     if (search) {
-      filter.$or = [
-        { applicantName: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
-      ];
+      const searchObj = {
+        $or: [
+          { applicantName: { $regex: search, $options: "i" } },
+          { email: { $regex: search, $options: "i" } },
+        ]
+      };
+      appFilter.$or = searchObj.$or;
+      matchedFilter.$or = searchObj.$or;
     }
 
-    const applications = await JobApplication.find(filter).sort("-appliedDate").lean();
+    const [applications, matchedCandidates] = await Promise.all([
+      JobApplication.find(appFilter).sort("-appliedDate").lean(),
+      JobApplication.find(matchedFilter).sort("-matchPercentage").lean(),
+    ]);
+
     res.json({
       success: true,
       job: { ...job, _id: job._id.toString() },
       applications: applications.map((a) => ({ ...a, _id: a._id.toString(), jobId: a.jobId.toString() })),
+      matchedCandidates: matchedCandidates.map((m) => ({ ...m, _id: m._id.toString(), jobId: m.jobId.toString() })),
       total: applications.length,
       directJobpost,
     });

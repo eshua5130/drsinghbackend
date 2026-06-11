@@ -13,13 +13,16 @@ import {
   updateRole,
   deleteRole,
 } from "../controllers/roleController";
-import { getAdminStats, getReportsAnalytics, getPayments, updatePaymentStatus, getAdminDashboard } from "../controllers/adminController";
+import { getAdminStats, getReportsAnalytics, getPayments, updatePaymentStatus, getAdminDashboard, updateAdminProfile } from "../controllers/adminController";
 import { protect, requireRole, requirePermission } from "../middleware/auth";
 
 const router = Router();
 
 // All admin routes require a valid token AND admin role
 router.use(protect, requireRole("admin"));
+
+// Profile
+router.put("/profile", updateAdminProfile);
 
 // Stats — available to all admin roles
 router.get("/stats", getAdminStats);

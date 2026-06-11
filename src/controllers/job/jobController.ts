@@ -273,6 +273,69 @@ export const getApplications = async (req: AuthRequest, res: Response): Promise<
       res.status(404).json({ success: false, message: "Job not found" });
       return;
     }
+    // ── SYNC Auto-matched candidates before returning ──
+    if (job.status === "Active") {
+      try {
+        console.log("[getApplications] Syncing auto-matches dynamically...");
+        const matches = await matchCandidatesForJob(job as any, 0); // changed to 0 for debugging
+        console.log(`[getApplications] Total matches from matchCandidatesForJob: ${matches.length}`);
+        const manualApps = await JobApplication.find({ jobId: jobIdObj, applicationSource: { $ne: "auto-matched" } }).lean();
+        const manualUserIds = new Set(manualApps.map(a => a.userId?.toString()).filter(Boolean));
+        const manualEmails = new Set(manualApps.map(a => a.email?.toLowerCase().trim()).filter(Boolean));
+
+        const filteredMatches = matches.filter(m => {
+          const uId = m.userId?.toString();
+          const email = m.email?.toLowerCase().trim();
+          return !manualUserIds.has(uId) && !manualEmails.has(email);
+        });
+        console.log(`[getApplications] Filtered matches: ${filteredMatches.length}`);
+
+        const existingAutoMatched = await JobApplication.find({ jobId: jobIdObj, applicationSource: "auto-matched" }).lean();
+        const existingMap = new Map(existingAutoMatched.map(a => [a.userId?.toString(), a]));
+
+        const docsToInsert = [];
+        for (const m of filteredMatches) {
+          const uIdStr = m.userId?.toString() ?? "";
+          const existing = existingMap.get(uIdStr);
+          if (existing) {
+            if (existing.matchPercentage !== m.matchPercentage) {
+              await JobApplication.findByIdAndUpdate(existing._id, { matchPercentage: m.matchPercentage, skills: m.skills });
+            }
+            existingMap.delete(uIdStr);
+          } else {
+            docsToInsert.push({
+              jobId:             job._id,
+              userId:            m.userId || undefined,
+              profileId:         m.profileId || undefined,
+              applicantName:     m.applicantName,
+              email:             m.email,
+              phone:             m.phone,
+              role:              "",
+              skills:            m.skills,
+              status:            "New" as const,
+              applicationSource: "auto-matched" as const,
+              matchPercentage:   m.matchPercentage,
+              appliedDate:       new Date(),
+            });
+          }
+        }
+        if (docsToInsert.length > 0) {
+          await JobApplication.insertMany(docsToInsert);
+        }
+
+        const toRemoveIds = [];
+        for (const [uid, app] of existingMap.entries()) {
+          if (app.status === "New") {
+            toRemoveIds.push(app._id);
+          }
+        }
+        if (toRemoveIds.length > 0) {
+          await JobApplication.deleteMany({ _id: { $in: toRemoveIds } });
+        }
+      } catch (e) {
+        console.error("Error syncing auto-matched candidates:", e);
+      }
+    }
 
     // ── Manual applications
     const appFilter: Record<string, unknown> = { jobId: jobIdObj, applicationSource: { $ne: "auto-matched" } };
@@ -290,8 +353,8 @@ export const getApplications = async (req: AuthRequest, res: Response): Promise<
     // ── Auto-matched candidates (always returned, no search filter on matched)
     const matchedFilter: Record<string, unknown> = {
       jobId: jobIdObj,
-      applicationSource: "auto-matched",
-      matchPercentage: { $gte: 50 }
+      applicationSource: "auto-matched"
+      // matchPercentage filter temporarily removed
     };
     if (status) matchedFilter.status = status;
     
@@ -345,6 +408,15 @@ export const getApplications = async (req: AuthRequest, res: Response): Promise<
           requiredYears:  score.requiredYears,
           educationMatch: score.educationMatch,
           locationMatch:  score.locationMatch,
+          coreSkillScore: score.coreSkillScore,
+          niceSkillScore: score.niceSkillScore,
+          titleScore:     score.titleScore,
+          expScore:       score.expScore,
+          locationScore:  score.locationScore,
+          categoryScore:  score.categoryScore,
+          educationScore: score.educationScore,
+          respBonus:      score.respBonus,
+          salaryBonus:    score.salaryBonus,
         };
       }
 
@@ -362,6 +434,15 @@ export const getApplications = async (req: AuthRequest, res: Response): Promise<
         requiredYears:  breakdown?.requiredYears  ?? 0,
         educationMatch: breakdown?.educationMatch ?? false,
         locationMatch:  breakdown?.locationMatch  ?? false,
+        coreSkillScore: breakdown?.coreSkillScore ?? 0,
+        niceSkillScore: breakdown?.niceSkillScore ?? 0,
+        titleScore:     breakdown?.titleScore     ?? 0,
+        expScore:       breakdown?.expScore       ?? 0,
+        locationScore:  breakdown?.locationScore  ?? 0,
+        categoryScore:  breakdown?.categoryScore  ?? 0,
+        educationScore: breakdown?.educationScore ?? 0,
+        respBonus:      breakdown?.respBonus      ?? 0,
+        salaryBonus:    breakdown?.salaryBonus    ?? 0,
       };
     };
 
