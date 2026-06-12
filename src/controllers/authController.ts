@@ -147,7 +147,7 @@ export const sendSignupOtp = async (
     // Log to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
     console.log(`[SIGNUP OTP] Signup OTP for email (${email}): ${otp}`);
 
-    res.status(200).json({ success: true, message: "Signup OTP sent successfully", otp });
+    res.status(200).json({ success: true, message: "Signup OTP sent successfully" });
   } catch (error) {
     console.error("sendSignupOtp error:", error);
     res.status(500).json({ success: false, message: "Server error" });
@@ -505,7 +505,6 @@ export const forgotPassword = async (
       res.status(200).json({
         success: true,
         message: "If that email is registered, an OTP has been sent",
-        otp: mockOtp,
       });
       return;
     }
@@ -518,10 +517,15 @@ export const forgotPassword = async (
 
     console.log(`[DEV] Password reset OTP for ${normalizedEmail}: ${otp}`);
 
+    try {
+      await sendEmailOtpViaMSG91(normalizedEmail, otp);
+    } catch (err: any) {
+      console.warn("Failed to send forgot password email OTP:", err.message);
+    }
+
     res.status(200).json({
       success: true,
       message: "If that email is registered, an OTP has been sent",
-      otp,
     });
   } catch (error) {
     console.error("ForgotPassword error:", error);

@@ -103,13 +103,17 @@ export async function verifyOtpViaMSG91(mobile: string, otp: string): Promise<vo
  */
 export async function sendEmailOtpViaMSG91(email: string, otp: string): Promise<void> {
   const authKey = process.env.MSG91_AUTH_KEY;
-  const templateId = process.env.MSG91_TEMPLATE_ID;
+  const templateId = process.env.MSG91_EMAIL_TEMPLATE_ID || "template_12_06_2026_10_06_4";
 
   if (!authKey) {
     throw new Error(
       "MSG91 is not configured. Set MSG91_AUTH_KEY in your .env file."
     );
   }
+
+  const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+  const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+  const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
 
   const url = "https://control.msg91.com/api/v5/email/send";
   const body = {
@@ -119,7 +123,8 @@ export async function sendEmailOtpViaMSG91(email: string, otp: string): Promise<
         variables: { otp }
       }
     ],
-    from: { name: "SDTech Support", email: "support@sdtech.com" },
+    from: { name: fromName, email: fromEmail },
+    domain: domain,
     template_id: templateId
   };
 
@@ -136,5 +141,59 @@ export async function sendEmailOtpViaMSG91(email: string, otp: string): Promise<
 
   if (data.type !== "success") {
     throw new Error(`MSG91 send email OTP failed: ${data.message}`);
+  }
+}
+
+/**
+ * Send a payment confirmation SMS to the user upon admin approval.
+ * MSG91 SMS DLT templates require a template ID from your MSG91 dashboard.
+ */
+export async function sendPaymentSuccessSMS(
+  mobile: string,
+  templateType: "registration" | "course",
+  variables: { name: string; amount: number | string; number: string }
+): Promise<void> {
+  const authKey = process.env.MSG91_AUTH_KEY;
+  const templateId = templateType === "registration" 
+    ? process.env.MSG91_SMS_PAYMENT_REG_TEMPLATE 
+    : process.env.MSG91_SMS_PAYMENT_COURSE_TEMPLATE;
+
+  if (!authKey || !templateId) {
+    console.warn(`[MSG91] Payment SMS not configured for ${templateType}. Please add MSG91_SMS_PAYMENT_REG_TEMPLATE and MSG91_SMS_PAYMENT_COURSE_TEMPLATE in .env`);
+    return;
+  }
+
+  const mobileWithCC = `91${mobile.trim()}`;
+  const url = "https://control.msg91.com/api/v5/flow/";
+
+  const body = {
+    template_id: templateId,
+    short_url: "0",
+    recipients: [
+      {
+        mobiles: mobileWithCC,
+        ...variables
+      }
+    ]
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        authkey: authKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify(body)
+    });
+
+    const data = await response.json() as any;
+    if (data.type === "error" || data.hasError) {
+      console.warn(`[MSG91] send payment SMS failed: ${data.message || JSON.stringify(data)}`);
+    } else {
+      console.log(`[SMS] Sent ${templateType} payment confirmation to ${mobile}`);
+    }
+  } catch (err: any) {
+    console.warn(`[MSG91] send payment SMS error: ${err.message}`);
   }
 }

@@ -299,7 +299,7 @@ export const updateUser = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
-    const { fullName, email, phone, phoneNumber, username, status, adminRole, directJobpost } = req.body as {
+    const { fullName, email, phone, phoneNumber, username, status, adminRole, directJobpost, userType } = req.body as {
       fullName?: string;
       email?: string;
       phone?: string;
@@ -308,6 +308,7 @@ export const updateUser = async (
       status?: string;
       adminRole?: string;
       directJobpost?: boolean;
+      userType?: string;
     };
 
     const user = await User.findById(id);
@@ -319,6 +320,16 @@ export const updateUser = async (
     const oldStatus = user.status;
 
     if (fullName) user.name = fullName;
+
+    if (userType) {
+      const resolvedType = resolveRole(userType);
+      if (resolvedType) {
+        user.userType = resolvedType;
+      } else {
+        res.status(400).json({ success: false, message: `Invalid userType: ${userType}` });
+        return;
+      }
+    }
 
     const resolvedPhone = phone || phoneNumber;
     if (resolvedPhone !== undefined) {

@@ -83,7 +83,7 @@ export const sendMobileOtp = async (
     profile.isPhoneVerified = false;
     await profile.save();
 
-    res.json({ success: true, message: "OTP sent successfully", otp: localOtp });
+    res.json({ success: true, message: "OTP sent successfully" });
   } catch (err: any) {
     console.error("sendMobileOtp error:", err);
     res.status(500).json({ success: false, message: err.message || "Server error" });
@@ -183,7 +183,7 @@ export const sendEmailOtp = async (
     // Print to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
     console.log(`[EMAIL OTP] Email OTP for user ${req.user!.id} (${email}): ${otp}`);
 
-    res.json({ success: true, message: "OTP sent successfully", otp });
+    res.json({ success: true, message: "OTP sent successfully" });
   } catch (err: any) {
     console.error("sendEmailOtp error:", err);
     res.status(500).json({ success: false, message: err.message || "Server error" });

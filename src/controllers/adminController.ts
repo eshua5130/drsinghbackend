@@ -664,6 +664,30 @@ export const updatePaymentStatus = async (req: Request, res: Response): Promise<
     payment.status = status;
     await payment.save();
 
+    // ---- Send SMS if verified ----
+    if (status === "verified" && payment.user) {
+      const User = require("../models/User").default;
+      const user = await User.findById(payment.user);
+      if (user && user.phone) {
+        const { sendPaymentSuccessSMS } = require("../services/msg91");
+        
+        let smsType: "registration" | "course" | null = null;
+        if (payment.type === "course" || payment.type === "internship") {
+          smsType = "course";
+        } else if (payment.type === "registration") {
+          smsType = "registration";
+        }
+
+        if (smsType) {
+          await sendPaymentSuccessSMS(user.phone, smsType, {
+            name: user.name || "User",
+            amount: payment.amount,
+            number: payment.utrNumber || payment._id.toString()
+          });
+        }
+      }
+    }
+
     // If verified and type is course, enroll student
     if (status === "verified" && payment.type === "course" && payment.courseId) {
       const Enrollment = require("../models/Enrollment").default;
