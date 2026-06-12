@@ -31,18 +31,18 @@ app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3001", creden
 // Security Middlewares
 app.use(helmet());
 
-// Rate Limiting
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: process.env.NODE_ENV === "development" ? 5000 : 100, // Increase limit drastically for development
-  message: "Too many requests from this IP, please try again later.",
-  standardHeaders: true, // Return rate limit info in the `RateLimit-*` headers
-  legacyHeaders: false, // Disable the `X-RateLimit-*` headers
-  store: new RedisStore({
-    sendCommand: (...args: string[]) => redisClient.call(args[0], ...args.slice(1)) as any,
-  }),
-});
-app.use(limiter);
+// Rate Limiting has been removed globally
+// const limiter = rateLimit({
+//   windowMs: 15 * 60 * 1000, // 15 minutes
+//   max: process.env.NODE_ENV === "development" ? 5000 : 100,
+//   message: "Too many requests from this IP, please try again later.",
+//   standardHeaders: true,
+//   legacyHeaders: false,
+//   store: new RedisStore({
+//     sendCommand: (...args: string[]) => redisClient.call(args[0], ...args.slice(1)) as any,
+//   }),
+// });
+// app.use(limiter);
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

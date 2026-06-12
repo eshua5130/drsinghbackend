@@ -305,3 +305,19 @@ export const getPublicBlogBySlug = async (req: Request, res: Response): Promise<
     res.status(500).json({ success: false, message: "Failed to fetch blog details" });
   }
 };
+
+// ─── GET /api/public/payment-info ──────────────────────────────────────────────
+export const getPaymentInfo = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const upiId = process.env.UPI_ID || "";
+    const upiName = process.env.UPI_NAME || "";
+    
+    res.status(200).json({
+      success: true,
+      upiId,
+      upiName
+    });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: "Failed to fetch payment info" });
+  }
+};

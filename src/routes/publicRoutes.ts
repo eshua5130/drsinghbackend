@@ -11,6 +11,7 @@ import {
   getPublicCertificate,
   getPublicBlogs,
   getPublicBlogBySlug,
+  getPaymentInfo
 } from "../controllers/publicController";
 import { cacheResponse } from "../middleware/cacheMiddleware";
 
@@ -30,5 +31,7 @@ router.get("/web-management/leadership", cacheResponse(600), getPublicLeadership
 
 router.get("/blogs", cacheResponse(300), getPublicBlogs);
 router.get("/blogs/:slug", cacheResponse(300), getPublicBlogBySlug);
+
+router.get("/payment-info", cacheResponse(3600), getPaymentInfo);
 
 export default router;
