@@ -23,6 +23,9 @@ import { protect, requireRole } from "./middleware/auth";
 
 const app: Application = express();
 
+// Trust proxy to correctly identify client IP behind load balancers/proxies
+app.set("trust proxy", 1);
+
 app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3001", credentials: true }));
 
 // Security Middlewares
