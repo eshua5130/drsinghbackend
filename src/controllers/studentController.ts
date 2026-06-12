@@ -26,6 +26,41 @@ export const checkoutCourse = async (
       return;
     }
 
+    const course = await Course.findById(id);
+    if (!course) {
+      res.status(404).json({ success: false, message: "Course not found" });
+      return;
+    }
+
+    // Check if free course
+    if (Number(amount) === 0 || course.price === 0) {
+      const existingEnrollment = await Enrollment.findOne({ courseId: course._id, studentId: req.user!.id });
+      if (existingEnrollment) {
+        res.status(400).json({ success: false, message: "You are already enrolled in this course." });
+        return;
+      }
+
+      await Enrollment.create({
+        courseId: course._id,
+        studentId: req.user!.id,
+        status: "On Track",
+        progress: 0,
+      });
+
+      const StudentActivity = require("../models/StudentActivity").default;
+      await StudentActivity.create({
+        studentId: req.user!.id,
+        text: `Successfully enrolled in free course: ${course.title}.`,
+      });
+
+      res.status(201).json({
+        success: true,
+        message: "Successfully enrolled in free course.",
+        isFree: true
+      });
+      return;
+    }
+
     if (!utrNumber || !utrNumber.trim()) {
       res
         .status(400)
@@ -33,12 +68,6 @@ export const checkoutCourse = async (
           success: false,
           message: "Transaction ID / UTR number is required",
         });
-      return;
-    }
-
-    const course = await Course.findById(id);
-    if (!course) {
-      res.status(404).json({ success: false, message: "Course not found" });
       return;
     }
 
