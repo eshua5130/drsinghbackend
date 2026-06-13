@@ -154,15 +154,16 @@ export const sendSignupOtp = async (
   }
 };
 
-// POST /api/auth/register  — jobseeker self-registration only
+// POST /api/auth/register  — jobseeker and student self-registration
 export const register = async (req: Request, res: Response): Promise<void> => {
   try {
-    const { name, email, password, phone, otp } = req.body as {
+    const { name, email, password, phone, otp, portal } = req.body as {
       name?: string;
       email: string;
       password: string;
       phone?: string;
       otp: string;
+      portal?: string;
     };
 
     if (!email || !password || !otp) {
@@ -214,12 +215,14 @@ export const register = async (req: Request, res: Response): Promise<void> => {
     // Delete verified OTP record from Redis
     await redisClient.del(redisKey);
 
+    const resolvedPortal = portal === "student" ? "student" : "jobseeker";
+
     const user = await User.create({
       name: resolvedName,
       email,
       password,
       phone,
-      userType: "jobseeker",
+      userType: resolvedPortal,
       status: "pending",
       isEmailVerified: true,
     });
@@ -298,26 +301,15 @@ export const login = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Pending jobseekers are allowed to log in so they can resume registration
-    // (all other pending users are blocked. If jobseeker has completed registration, they are also blocked).
+    // Pending jobseekers and students are allowed to log in so they can resume registration
+    // or see the "Account Under Review" UI if they have completed registration.
     if (user.status === "pending") {
-      if (user.userType !== "jobseeker") {
+      if (user.userType !== "jobseeker" && user.userType !== "student") {
         res.status(403).json({
           success: false,
           message: "Your account is pending approval.",
         });
         return;
-      } else {
-        const jsProfile = await JobseekerProfile.findOne({ user: user._id })
-          .select("registrationCompleted")
-          .lean();
-        if (jsProfile?.registrationCompleted) {
-          res.status(403).json({
-            success: false,
-            message: "Your registration is complete. Your account is pending admin approval.",
-          });
-          return;
-        }
       }
     }
 

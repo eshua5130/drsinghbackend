@@ -491,7 +491,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
     const totalPayments = await Payment.countDocuments(filter);
 
     const rawPayments = await Payment.find(filter)
-      .populate("user", "name email")
+      .populate("user", "name email userType")
       .populate("courseId", "title price")
       .populate("internshipId", "title fee")
       .sort("-createdAt")
@@ -501,6 +501,9 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
 
     const formattedPayments = rawPayments.map((p: any) => {
       let item = "Jobseeker Registration Fee";
+      if (p.user?.userType === "student") {
+        item = "Student Registration Fee";
+      }
       let coursePrice = 1000;
       if (p.type === "course" && p.courseId) {
         item = p.courseId.title;
@@ -536,9 +539,10 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         item,
         amount: p.amount,
         coursePrice,
-        paymentMethod: p.type === "course" ? "Credit Card" : "UPI",
+        paymentMethod: "UPI / Bank Transfer",
         date: formattedDate,
         status: statusStr,
+        billingDetails: p.billingDetails || null,
       };
     });
 

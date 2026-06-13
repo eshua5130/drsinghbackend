@@ -12,6 +12,7 @@ export interface IPayment extends Document {
   type: PaymentType;
   courseId?: mongoose.Types.ObjectId;
   internshipId?: mongoose.Types.ObjectId;
+  billingDetails?: any;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -26,6 +27,7 @@ const PaymentSchema = new Schema<IPayment>(
     type:       { type: String, enum: ["registration", "course", "internship"], default: "registration" },
     courseId:   { type: Schema.Types.ObjectId, ref: "Course", default: null },
     internshipId: { type: Schema.Types.ObjectId, ref: "Internship", default: null },
+    billingDetails: { type: Schema.Types.Mixed, default: null },
   },
   { timestamps: true }
 );

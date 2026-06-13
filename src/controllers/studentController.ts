@@ -19,7 +19,7 @@ export const checkoutCourse = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
-    const { amount, utrNumber } = req.body;
+    const { amount, utrNumber, billingDetails } = req.body;
 
     if (!amount) {
       res.status(400).json({ success: false, message: "Amount is required" });
@@ -114,6 +114,7 @@ export const checkoutCourse = async (
       status: "pending", // Payment remains pending until verified by admin
       type: "course",
       courseId: course._id,
+      billingDetails: billingDetails ? JSON.parse(billingDetails) : null,
     });
 
     // Log student activity

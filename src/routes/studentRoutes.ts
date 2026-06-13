@@ -24,8 +24,8 @@ import { upload } from "../middleware/upload";
 
 const router = Router();
 
-// Both students and jobseekers are allowed to enroll/checkout courses
-router.use(protect, requireRole("student", "jobseeker"));
+// Students, jobseekers, and agencies are allowed to access learning modules (courses/workshops)
+router.use(protect, requireRole("student", "jobseeker", "agency"));
 
 router.get("/dashboard", getStudentDashboard);
 router.get("/enrollments", getStudentEnrollments);
