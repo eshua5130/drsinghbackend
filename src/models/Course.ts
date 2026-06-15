@@ -6,6 +6,7 @@ export type CourseStatus = "Active" | "Closed" | "Draft";
 
 export interface ICourse extends Document {
   title: string;
+  category: string;
   description: string;
   provider: string;
   instructor: string;
@@ -21,6 +22,7 @@ export interface ICourse extends Document {
   price: number;
   originalPrice: number;
   discount: number;
+  discountValidTill?: Date;
   whatYoullLearn: string[];
   requirements: string[];
   skills: string[];
@@ -32,6 +34,7 @@ export interface ICourse extends Document {
 const courseSchema = new Schema<ICourse>(
   {
     title:       { type: String, required: true, trim: true },
+    category:    { type: String, default: "General", trim: true },
     description: { type: String, default: "" },
     provider:    { type: String, required: true, trim: true },
     instructor:  { type: String, required: true, trim: true },
@@ -47,6 +50,7 @@ const courseSchema = new Schema<ICourse>(
     price:       { type: Number, required: true, min: 0 },
     originalPrice: { type: Number, default: 0, min: 0 },
     discount:    { type: Number, default: 0, min: 0, max: 100 },
+    discountValidTill: { type: Date },
     whatYoullLearn: { type: [String], default: [] },
     requirements:   { type: [String], default: [] },
     skills:         { type: [String], default: [] },

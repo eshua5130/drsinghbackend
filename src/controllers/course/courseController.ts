@@ -5,6 +5,7 @@ import CourseLesson from "../../models/CourseLesson";
 import Enrollment from "../../models/Enrollment";
 import { AuthRequest } from "../../types";
 import { uploadToR2 } from "../../utils/s3";
+import { enqueueCourseAnnouncement } from "../../queues/courseAnnouncementQueue";
 
 
 const serialize = (doc: any) => ({ ...doc, _id: doc._id.toString() });
@@ -78,7 +79,7 @@ export const getCourses = async (req: AuthRequest, res: ExpressResponse): Promis
 
 export const createCourse = async (req: AuthRequest, res: ExpressResponse): Promise<void> => {
   try {
-    const { title, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, whatYoullLearn, requirements, skills, isFeatured } = req.body;
+    const { title, category, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, discountValidTill, whatYoullLearn, requirements, skills, isFeatured } = req.body;
 
     if (!title || !provider || !instructor || !type || !level || !duration || !maxStudents || price === undefined) {
       res.status(400).json({ success: false, message: "Required fields missing" });
@@ -104,7 +105,7 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
     };
 
     const course = await Course.create({
-      title, provider, instructor, type, level, duration,
+      title, category: category || "General", provider, instructor, type, level, duration,
       maxStudents: Number(maxStudents),
       description: description || "",
       status: status || "Active",
@@ -113,6 +114,7 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
       price: Number(price),
       originalPrice: originalPrice ? Number(originalPrice) : 0,
       discount: discount ? Number(discount) : 0,
+      discountValidTill: discountValidTill ? new Date(discountValidTill) : undefined,
       whatYoullLearn: parseArray(whatYoullLearn),
       requirements: parseArray(requirements),
       skills: parseArray(skills),
@@ -120,6 +122,19 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
     });
 
     res.status(201).json({ success: true, message: "Course created successfully", course: serialize(course.toObject()) });
+
+    // Fire-and-forget: enqueue announcement email to all users (processed in background, non-blocking)
+    enqueueCourseAnnouncement({
+      courseId: course._id.toString(),
+      title: course.title,
+      duration: course.duration,
+      category: course.category,
+      type: course.type,
+      discount: course.discount,
+      discountValidTill: course.discountValidTill?.toISOString(),
+    }).catch((err) => {
+      console.error("[CourseAnnouncement] Failed to enqueue email job:", err.message);
+    });
   } catch (error: any) {
     console.error("Create course error:", error);
     res.status(500).json({ success: false, message: "Failed to create course" });

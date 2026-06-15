@@ -145,6 +145,53 @@ export async function sendEmailOtpViaMSG91(email: string, otp: string): Promise<
 }
 
 /**
+ * Send a course/workshop announcement email to a batch of recipients via MSG91.
+ * All recipients receive the same template variables (no per-user personalisation needed).
+ * Keep batch size ≤ 100 to stay within MSG91 limits.
+ */
+export async function sendCourseAnnouncementBatch(
+  emails: string[],
+  vars: Record<string, string>,
+  templateId: string
+): Promise<void> {
+  const authKey = process.env.MSG91_AUTH_KEY;
+
+  if (!authKey || !templateId) {
+    throw new Error(
+      "MSG91 course email not configured. Set MSG91_AUTH_KEY and template ID in .env"
+    );
+  }
+
+  const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+  const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+  const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
+
+  const body = {
+    recipients: emails.map((email) => ({
+      to: [{ email }],
+      variables: vars,
+    })),
+    from: { name: fromName, email: fromEmail },
+    domain,
+    template_id: templateId,
+  };
+
+  const response = await fetch("https://control.msg91.com/api/v5/email/send", {
+    method: "POST",
+    headers: {
+      authkey: authKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(body),
+  });
+
+  const data = (await response.json()) as any;
+  if (data.type === "error") {
+    throw new Error(`MSG91 course announcement batch failed: ${data.message}`);
+  }
+}
+
+/**
  * Send a payment confirmation SMS to the user upon admin approval.
  * MSG91 SMS DLT templates require a template ID from your MSG91 dashboard.
  */

@@ -186,7 +186,7 @@ export const deleteCategory = async (req: Request, res: Response): Promise<void>
   }
 };
 
-// Database seed function
+// Database seed function 
 export const seedDefaultCategories = async (): Promise<void> => {
   // Default categories removed, will be added manually via DB.
 };

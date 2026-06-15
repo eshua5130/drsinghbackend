@@ -409,8 +409,9 @@ export const completeStudentLesson = async (
     // Set as last accessed
     enrollment.lastAccessedLesson = lessonObjectId;
 
-    // Calculate progress
-    const totalLessons = await CourseLesson.countDocuments({ courseId: id });
+    // Calculate progress — count only lessons that belong to active modules
+    const moduleIds = await CourseModule.find({ courseId: id }).distinct("_id");
+    const totalLessons = await CourseLesson.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
     if (totalLessons > 0) {
       const prevProgress = enrollment.progress;
       enrollment.progress = Math.round(
@@ -662,8 +663,9 @@ export const submitAssessment = async (
 
       enrollment.lastAccessedLesson = lessonObjectId;
 
-      // Recalculate progress
-      const totalLessons = await CourseLesson.countDocuments({ courseId: id });
+      // Recalculate progress — count only lessons in active modules
+      const moduleIds = await CourseModule.find({ courseId: id }).distinct("_id");
+      const totalLessons = await CourseLesson.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
       if (totalLessons > 0) {
         const prevProgress = enrollment.progress;
         enrollment.progress = Math.round(
@@ -1285,6 +1287,20 @@ export const rateCourse = async (
           message: "Enrollment not found for this course.",
         });
       return;
+    }
+
+    // Re-derive progress from module-scoped lesson count to handle stale values
+    if (enrollment.status !== "Completed" || enrollment.progress < 100) {
+      const moduleIds = await CourseModule.find({ courseId: id }).distinct("_id");
+      const totalLessons = await CourseLesson.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
+      if (totalLessons > 0) {
+        const recalculated = Math.round((enrollment.completedLessons.length / totalLessons) * 100);
+        if (recalculated === 100) {
+          enrollment.progress = 100;
+          enrollment.status = "Completed";
+          await enrollment.save();
+        }
+      }
     }
 
     if (enrollment.status !== "Completed" && enrollment.progress < 100) {
