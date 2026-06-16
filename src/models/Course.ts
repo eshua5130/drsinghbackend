@@ -3,6 +3,7 @@ import mongoose, { Document, Schema } from "mongoose";
 export type CourseType   = "Course" | "Workshop";
 export type CourseLevel  = "Beginner" | "Intermediate" | "Advanced";
 export type CourseStatus = "Active" | "Closed" | "Draft";
+export type CourseMode   = "Online" | "Offline";
 
 export interface ICourse extends Document {
   title: string;
@@ -23,6 +24,10 @@ export interface ICourse extends Document {
   originalPrice: number;
   discount: number;
   discountValidTill?: Date;
+  startDate?: Date;
+  endDate?: Date;
+  mode?: CourseMode;
+  link?: string;
   whatYoullLearn: string[];
   requirements: string[];
   skills: string[];
@@ -51,6 +56,10 @@ const courseSchema = new Schema<ICourse>(
     originalPrice: { type: Number, default: 0, min: 0 },
     discount:    { type: Number, default: 0, min: 0, max: 100 },
     discountValidTill: { type: Date },
+    startDate: { type: Date },
+    endDate:   { type: Date },
+    mode:      { type: String, enum: ["Online", "Offline"], default: "Online" },
+    link:      { type: String, default: "" },
     whatYoullLearn: { type: [String], default: [] },
     requirements:   { type: [String], default: [] },
     skills:         { type: [String], default: [] },

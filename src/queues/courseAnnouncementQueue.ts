@@ -8,6 +8,8 @@ export interface CourseAnnouncementJobData {
   type: string;
   discount?: number;          // percentage (0-100); 0 or absent means no early-bird offer
   discountValidTill?: string; // ISO date string, required when discount > 0
+  startDate?: string;         // workshops only
+  endDate?: string;           // workshops only
 }
 
 function redisConnection() {

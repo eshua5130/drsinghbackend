@@ -449,6 +449,42 @@ export const completeStudentLesson = async (
   }
 };
 
+export const completeWorkshop = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const StudentActivity = require("../models/StudentActivity").default;
+
+    const enrollment = await Enrollment.findOne({
+      courseId: id,
+      studentId: req.user!.id,
+    });
+    if (!enrollment) {
+      res.status(404).json({ success: false, message: "Enrollment not found for this workshop." });
+      return;
+    }
+
+    const courseObj = await Course.findById(id);
+
+    enrollment.progress = 100;
+    enrollment.status = "Completed";
+    await enrollment.save();
+
+    if (courseObj) {
+      await StudentActivity.create({
+        studentId: req.user!.id,
+        text: `Completed workshop: ${courseObj.title}.`,
+      });
+    }
+
+    res.json({ success: true, message: "Workshop marked as complete." });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to mark workshop complete" });
+  }
+};
+
 export const accessStudentLesson = async (
   req: AuthRequest,
   res: Response,

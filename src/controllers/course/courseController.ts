@@ -79,7 +79,7 @@ export const getCourses = async (req: AuthRequest, res: ExpressResponse): Promis
 
 export const createCourse = async (req: AuthRequest, res: ExpressResponse): Promise<void> => {
   try {
-    const { title, category, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, discountValidTill, whatYoullLearn, requirements, skills, isFeatured } = req.body;
+    const { title, category, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, discountValidTill, startDate, endDate, mode, link, whatYoullLearn, requirements, skills, isFeatured } = req.body;
 
     if (!title || !provider || !instructor || !type || !level || !duration || !maxStudents || price === undefined) {
       res.status(400).json({ success: false, message: "Required fields missing" });
@@ -115,6 +115,10 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
       originalPrice: originalPrice ? Number(originalPrice) : 0,
       discount: discount ? Number(discount) : 0,
       discountValidTill: discountValidTill ? new Date(discountValidTill) : undefined,
+      startDate: startDate ? new Date(startDate) : undefined,
+      endDate: endDate ? new Date(endDate) : undefined,
+      mode: mode || "Online",
+      link: link || "",
       whatYoullLearn: parseArray(whatYoullLearn),
       requirements: parseArray(requirements),
       skills: parseArray(skills),
@@ -132,6 +136,8 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
       type: course.type,
       discount: course.discount,
       discountValidTill: course.discountValidTill?.toISOString(),
+      startDate: course.startDate?.toISOString(),
+      endDate: course.endDate?.toISOString(),
     }).catch((err) => {
       console.error("[CourseAnnouncement] Failed to enqueue email job:", err.message);
     });

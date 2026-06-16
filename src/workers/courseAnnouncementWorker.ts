@@ -3,25 +3,27 @@ import User from "../models/User";
 import { sendCourseAnnouncementBatch } from "../services/msg91";
 import type { CourseAnnouncementJobData } from "../queues/courseAnnouncementQueue";
 
-// Fetch 500 users per DB round-trip; send 100 per MSG91 API call.
-// Cursor-based pagination (_id > lastId) keeps queries fast even at lakhs of records.
 const DB_PAGE_SIZE = 500;
 const EMAIL_CHUNK_SIZE = 100;
 
-async function processCourseAnnouncementJob(job: Job<CourseAnnouncementJobData>): Promise<{ totalSent: number }> {
-  const { title, duration, category, discount, discountValidTill } = job.data;
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
 
-  const hasOffer = discount && discount > 0 && discountValidTill;
+function resolveTemplateAndVars(data: CourseAnnouncementJobData): {
+  templateId: string;
+  vars: Record<string, string>;
+} {
+  const { title, duration, category, type, discount, discountValidTill, startDate, endDate } = data;
 
-  // Pick template: with early bird offer, or plain announcement
-  const templateId = hasOffer
-    ? process.env.MSG91_EMAIL_COURSE_OFFER_TEMPLATE_ID!
-    : process.env.MSG91_EMAIL_COURSE_TEMPLATE_ID!;
+  const hasOffer = !!(discount && discount > 0 && discountValidTill);
+  const isWorkshop = type === "Workshop";
 
-  const commonVars = {
-    course_name: title,
-    duration,
-    subject_area: category,
+  const contactVars = {
     website_url: process.env.WEBSITE_URL || "https://sdtacademy.com",
     website_display: process.env.WEBSITE_DISPLAY || "www.sdtacademy.com",
     email_address: process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com",
@@ -30,23 +32,50 @@ async function processCourseAnnouncementJob(job: Job<CourseAnnouncementJobData>)
     director_designation: process.env.SDT_DIRECTOR_DESIGNATION || "",
   };
 
-  const templateVars: Record<string, string> = hasOffer
+  const offerVars: Record<string, string> = hasOffer
     ? {
-        ...commonVars,
         discount_percent: String(discount),
-        discount_valid_till: new Date(discountValidTill!).toLocaleDateString("en-IN", {
-          day: "numeric",
-          month: "long",
-          year: "numeric",
-        }),
+        discount_valid_till: formatDate(discountValidTill!),
       }
-    : commonVars;
+    : {};
+
+  if (isWorkshop) {
+    return {
+      templateId: hasOffer
+        ? process.env.MSG91_EMAIL_WORKSHOP_OFFER_TEMPLATE_ID!
+        : process.env.MSG91_EMAIL_WORKSHOP_TEMPLATE_ID!,
+      vars: {
+        workshop_name: title,
+        subject_area: category,
+        start_date: startDate ? formatDate(startDate) : "",
+        end_date: endDate ? formatDate(endDate) : "",
+        ...contactVars,
+        ...offerVars,
+      },
+    };
+  }
+
+  return {
+    templateId: hasOffer
+      ? process.env.MSG91_EMAIL_COURSE_OFFER_TEMPLATE_ID!
+      : process.env.MSG91_EMAIL_COURSE_TEMPLATE_ID!,
+    vars: {
+      course_name: title,
+      duration,
+      subject_area: category,
+      ...contactVars,
+      ...offerVars,
+    },
+  };
+}
+
+async function processCourseAnnouncementJob(job: Job<CourseAnnouncementJobData>): Promise<{ totalSent: number }> {
+  const { templateId, vars } = resolveTemplateAndVars(job.data);
 
   let lastId: any = undefined;
   let totalSent = 0;
 
   while (true) {
-    // Cursor-based pagination — never uses skip(), stays O(log n) at any scale
     const filter: Record<string, any> = {
       status: "active",
       email: { $exists: true, $ne: "" },
@@ -68,11 +97,10 @@ async function processCourseAnnouncementJob(job: Job<CourseAnnouncementJobData>)
         .filter(Boolean) as string[];
 
       if (emails.length > 0) {
-        await sendCourseAnnouncementBatch(emails, templateVars, templateId);
+        await sendCourseAnnouncementBatch(emails, vars, templateId);
         totalSent += emails.length;
       }
 
-      // Brief pause between MSG91 API calls to respect rate limits
       await new Promise((r) => setTimeout(r, 150));
     }
 
@@ -98,24 +126,21 @@ export function startCourseAnnouncementWorker(): Worker<CourseAnnouncementJobDat
   const worker = new Worker<CourseAnnouncementJobData>(
     "course-announcement",
     processCourseAnnouncementJob,
-    {
-      connection,
-      concurrency: 1, // one announcement blast at a time — avoids hammering MSG91
-    }
+    { connection, concurrency: 1 }
   );
 
   worker.on("completed", (job, result) => {
     console.log(
-      `[CourseAnnouncement] Job ${job.id} done — sent to ${result.totalSent} users for "${job.data.title}"`
+      `[Announcement] Job ${job.id} done — sent to ${result.totalSent} users for "${job.data.title}" (${job.data.type})`
     );
   });
 
   worker.on("failed", (job, err) => {
     console.error(
-      `[CourseAnnouncement] Job ${job?.id} failed for "${job?.data?.title}": ${err.message}`
+      `[Announcement] Job ${job?.id} failed for "${job?.data?.title}": ${err.message}`
     );
   });
 
-  console.log("[CourseAnnouncement] Worker started");
+  console.log("[Announcement] Worker started");
   return worker;
 }

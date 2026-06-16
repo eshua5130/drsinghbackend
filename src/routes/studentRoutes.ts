@@ -7,6 +7,7 @@ import {
   getStudentCourseContent, 
   getStudentEnrollments,
   completeStudentLesson,
+  completeWorkshop,
   accessStudentLesson,
   getStudentActivities,
   getLessonQuestions,
@@ -36,6 +37,7 @@ router.get("/courses/:id/content", getStudentCourseContent);
 router.post("/courses/:id/checkout", upload.fields([{ name: "receipt", maxCount: 1 }]), checkoutCourse);
 router.post("/courses/:id/rate", rateCourse);
 
+router.post("/courses/:id/complete-workshop", completeWorkshop);
 router.post("/courses/:id/lessons/:lessonId/complete", completeStudentLesson);
 router.post("/courses/:id/lessons/:lessonId/access", accessStudentLesson);
 
