@@ -82,6 +82,7 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
     const { title, category, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, discountValidTill, startDate, endDate, mode, link, whatYoullLearn, requirements, skills, isFeatured } = req.body;
 
     if (!title || !provider || !instructor || !type || !level || !duration || !maxStudents || price === undefined) {
+      console.log("Create course missing fields:", { title, provider, instructor, type, level, duration, maxStudents, price });
       res.status(400).json({ success: false, message: "Required fields missing" });
       return;
     }
@@ -143,7 +144,7 @@ export const createCourse = async (req: AuthRequest, res: ExpressResponse): Prom
     });
   } catch (error: any) {
     console.error("Create course error:", error);
-    res.status(500).json({ success: false, message: "Failed to create course" });
+    res.status(500).json({ success: false, message: "Failed to create course", error: error?.message || String(error) });
   }
 };
 

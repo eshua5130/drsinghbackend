@@ -12,15 +12,11 @@ export interface CourseAnnouncementJobData {
   endDate?: string;           // workshops only
 }
 
+import IORedis from "ioredis";
+
 function redisConnection() {
   const uri = process.env.REDIS_URI || "redis://127.0.0.1:6379";
-  const url = new URL(uri);
-  return {
-    host: url.hostname,
-    port: parseInt(url.port || "6379", 10),
-    password: url.password || undefined,
-    maxRetriesPerRequest: null as null,
-  };
+  return new IORedis(uri, { maxRetriesPerRequest: null });
 }
 
 export const courseAnnouncementQueue = new Queue<CourseAnnouncementJobData>(

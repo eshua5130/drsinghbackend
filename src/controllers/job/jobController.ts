@@ -122,7 +122,8 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
       message: "Job created successfully",
       job: { ...job.toObject(), _id: job._id.toString() },
     });
-  } catch {
+  } catch (error: any) {
+    console.error("Create job error:", error);
     res.status(500).json({ success: false, message: "Failed to create job" });
   }
 };

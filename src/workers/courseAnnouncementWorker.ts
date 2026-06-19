@@ -115,13 +115,8 @@ async function processCourseAnnouncementJob(job: Job<CourseAnnouncementJobData>)
 
 export function startCourseAnnouncementWorker(): Worker<CourseAnnouncementJobData> {
   const uri = process.env.REDIS_URI || "redis://127.0.0.1:6379";
-  const url = new URL(uri);
-  const connection = {
-    host: url.hostname,
-    port: parseInt(url.port || "6379", 10),
-    password: url.password || undefined,
-    maxRetriesPerRequest: null as null,
-  };
+  const IORedis = require("ioredis");
+  const connection = new IORedis(uri, { maxRetriesPerRequest: null });
 
   const worker = new Worker<CourseAnnouncementJobData>(
     "course-announcement",
