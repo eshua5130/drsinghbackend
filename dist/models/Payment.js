@@ -43,6 +43,7 @@ const PaymentSchema = new mongoose_1.Schema({
     type: { type: String, enum: ["registration", "course", "internship"], default: "registration" },
     courseId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Course", default: null },
     internshipId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Internship", default: null },
+    billingDetails: { type: mongoose_1.Schema.Types.Mixed, default: null },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Payment", PaymentSchema);
 //# sourceMappingURL=Payment.js.map

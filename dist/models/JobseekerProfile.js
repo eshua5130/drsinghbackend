@@ -42,6 +42,7 @@ const eduLevelSchema = {
 };
 const optionalEduSchema = {
     name: { type: String, default: "" },
+    specialization: { type: String, default: "" },
     instituteName: { type: String, default: "" },
     yearOfCompletion: { type: String, default: "" },
     certificateUrl: { type: String },
@@ -80,7 +81,7 @@ const JobseekerProfileSchema = new mongoose_1.Schema({
             startDate: { type: String },
             endDate: { type: String },
             isCurrent: { type: Boolean, default: false },
-            description: { type: String },
+            description: { type: [String], default: [] },
         },
     ],
     jobCategories: { type: [String], default: [] },

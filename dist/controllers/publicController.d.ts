@@ -8,4 +8,7 @@ export declare const getPublicFAQs: (req: Request, res: Response) => Promise<voi
 export declare const getPublicTestimonials: (req: Request, res: Response) => Promise<void>;
 export declare const getPublicLeadership: (req: Request, res: Response) => Promise<void>;
 export declare const getPublicCertificate: (req: Request, res: Response) => Promise<void>;
+export declare const getPublicBlogs: (req: Request, res: Response) => Promise<void>;
+export declare const getPublicBlogBySlug: (req: Request, res: Response) => Promise<void>;
+export declare const getPaymentInfo: (req: Request, res: Response) => Promise<void>;
 //# sourceMappingURL=publicController.d.ts.map

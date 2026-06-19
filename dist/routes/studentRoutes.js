@@ -5,8 +5,8 @@ const auth_1 = require("../middleware/auth");
 const studentController_1 = require("../controllers/studentController");
 const upload_1 = require("../middleware/upload");
 const router = (0, express_1.Router)();
-// Both students and jobseekers are allowed to enroll/checkout courses
-router.use(auth_1.protect, (0, auth_1.requireRole)("student", "jobseeker"));
+// Students, jobseekers, and agencies are allowed to access learning modules (courses/workshops)
+router.use(auth_1.protect, (0, auth_1.requireRole)("student", "jobseeker", "agency"));
 router.get("/dashboard", studentController_1.getStudentDashboard);
 router.get("/enrollments", studentController_1.getStudentEnrollments);
 router.get("/activities", studentController_1.getStudentActivities);
@@ -15,6 +15,7 @@ router.get("/courses/:id", studentController_1.getStudentCourseById);
 router.get("/courses/:id/content", studentController_1.getStudentCourseContent);
 router.post("/courses/:id/checkout", upload_1.upload.fields([{ name: "receipt", maxCount: 1 }]), studentController_1.checkoutCourse);
 router.post("/courses/:id/rate", studentController_1.rateCourse);
+router.post("/courses/:id/complete-workshop", studentController_1.completeWorkshop);
 router.post("/courses/:id/lessons/:lessonId/complete", studentController_1.completeStudentLesson);
 router.post("/courses/:id/lessons/:lessonId/access", studentController_1.accessStudentLesson);
 // Assessment routes

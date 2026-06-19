@@ -6,7 +6,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.requirePermission = exports.requireSuperAdmin = exports.requireRole = exports.protect = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const Role_1 = __importDefault(require("../models/Role"));
-const protect = (req, res, next) => {
+const redisClient_1 = __importDefault(require("../config/redisClient"));
+const protect = async (req, res, next) => {
     const authHeader = req.headers.authorization;
     let token;
     if (authHeader?.startsWith("Bearer ")) {
@@ -20,6 +21,12 @@ const protect = (req, res, next) => {
         return;
     }
     try {
+        // Check if token is blacklisted in Redis
+        const isBlacklisted = await redisClient_1.default.get(`blacklist:${token}`);
+        if (isBlacklisted) {
+            res.status(401).json({ success: false, message: "Session expired. Please log in again.", code: "UNAUTHORIZED_SESSION" });
+            return;
+        }
         const decoded = jsonwebtoken_1.default.verify(token, process.env.JWT_SECRET);
         req.user = decoded;
         next();
@@ -39,12 +46,36 @@ const requireRole = (...roles) => {
     };
 };
 exports.requireRole = requireRole;
-const requireSuperAdmin = (req, res, next) => {
-    if (!req.user || req.user.role !== "admin" || req.user.adminRoleId !== "superAdmin") {
-        res.status(403).json({ success: false, message: "Access denied. Super Admin role required." });
+const requireSuperAdmin = async (req, res, next) => {
+    if (!req.user || req.user.role !== "admin") {
+        res.status(403).json({ success: false, message: "Access denied. Admin role required." });
         return;
     }
-    next();
+    const adminRoleId = req.user.adminRoleId;
+    if (adminRoleId === "superAdmin") {
+        next();
+        return;
+    }
+    if (!adminRoleId) {
+        res.status(403).json({ success: false, message: "Access denied. No admin role assigned." });
+        return;
+    }
+    try {
+        const role = await Role_1.default.findById(adminRoleId).select("name permissions").lean();
+        if (!role) {
+            res.status(403).json({ success: false, message: "Assigned role not found." });
+            return;
+        }
+        if (role.name === "Super Admin" || (role.permissions && role.permissions.includes("all"))) {
+            next();
+            return;
+        }
+        res.status(403).json({ success: false, message: "Access denied. Super Admin role required." });
+    }
+    catch (error) {
+        console.error("requireSuperAdmin error:", error);
+        res.status(500).json({ success: false, message: "Server error" });
+    }
 };
 exports.requireSuperAdmin = requireSuperAdmin;
 // Checks that the logged-in admin's role includes a specific permission.

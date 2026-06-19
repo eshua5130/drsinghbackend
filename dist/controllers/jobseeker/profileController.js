@@ -86,6 +86,16 @@ const updateProfile = async (req, res) => {
             ...(location !== undefined && { location }),
             ...(photoUrl && { photoUrl }),
         });
+        // Automatically fix any corrupted workExperience data in the database that was causing validation errors
+        if (profile.workExperience && Array.isArray(profile.workExperience)) {
+            profile.workExperience.forEach((exp) => {
+                if (exp.description && Array.isArray(exp.description)) {
+                    // Flatten any nested arrays and convert everything to string
+                    exp.description = exp.description.flat(Infinity).map(String);
+                }
+            });
+            profile.markModified("workExperience");
+        }
         await profile.save();
         // Sync display name on User doc
         if (firstName !== undefined || lastName !== undefined) {
@@ -106,8 +116,8 @@ const updateProfile = async (req, res) => {
         });
     }
     catch (err) {
-        console.error(err);
-        res.status(500).json({ success: false, message: "Server error" });
+        console.error("Update profile error:", err);
+        res.status(500).json({ success: false, message: "Server error", error: err?.message || String(err) });
     }
 };
 exports.updateProfile = updateProfile;

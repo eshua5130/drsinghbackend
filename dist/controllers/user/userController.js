@@ -262,7 +262,7 @@ exports.createUser = createUser;
 const updateUser = async (req, res) => {
     try {
         const { id } = req.params;
-        const { fullName, email, phone, phoneNumber, username, status, adminRole, directJobpost } = req.body;
+        const { fullName, email, phone, phoneNumber, username, status, adminRole, directJobpost, userType } = req.body;
         const user = await User_1.default.findById(id);
         if (!user) {
             res.status(404).json({ success: false, message: "User not found" });
@@ -271,6 +271,16 @@ const updateUser = async (req, res) => {
         const oldStatus = user.status;
         if (fullName)
             user.name = fullName;
+        if (userType) {
+            const resolvedType = resolveRole(userType);
+            if (resolvedType) {
+                user.userType = resolvedType;
+            }
+            else {
+                res.status(400).json({ success: false, message: `Invalid userType: ${userType}` });
+                return;
+            }
+        }
         const resolvedPhone = phone || phoneNumber;
         if (resolvedPhone !== undefined) {
             if (!resolvedPhone.trim()) {

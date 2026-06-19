@@ -15,7 +15,7 @@
  * @param mobile  10-digit Indian mobile number (without country code)
  * @returns       true on success, throws on failure
  */
-export declare function sendOtpViaMSG91(mobile: string): Promise<void>;
+export declare function sendOtpViaMSG91(mobile: string, customOtp?: string): Promise<void>;
 /**
  * Verify the OTP entered by the user via MSG91.
  * MSG91 validates the OTP on their side (no local storage needed).
@@ -30,4 +30,19 @@ export declare function verifyOtpViaMSG91(mobile: string, otp: string): Promise<
  * @param otp   OTP code
  */
 export declare function sendEmailOtpViaMSG91(email: string, otp: string): Promise<void>;
+/**
+ * Send a course/workshop announcement email to a batch of recipients via MSG91.
+ * All recipients receive the same template variables (no per-user personalisation needed).
+ * Keep batch size ≤ 100 to stay within MSG91 limits.
+ */
+export declare function sendCourseAnnouncementBatch(emails: string[], vars: Record<string, string>, templateId: string): Promise<void>;
+/**
+ * Send a payment confirmation SMS to the user upon admin approval.
+ * MSG91 SMS DLT templates require a template ID from your MSG91 dashboard.
+ */
+export declare function sendPaymentSuccessSMS(mobile: string, templateType: "registration" | "course", variables: {
+    name: string;
+    amount: number | string;
+    number: string;
+}): Promise<void>;
 //# sourceMappingURL=msg91.d.ts.map

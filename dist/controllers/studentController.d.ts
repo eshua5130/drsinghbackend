@@ -6,6 +6,7 @@ export declare const getStudentCourseById: (req: AuthRequest, res: Response) => 
 export declare const getStudentCourseContent: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getStudentEnrollments: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const completeStudentLesson: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const completeWorkshop: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const accessStudentLesson: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getStudentActivities: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getLessonQuestions: (req: AuthRequest, res: Response) => Promise<void>;

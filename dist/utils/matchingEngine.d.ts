@@ -26,6 +26,8 @@ export interface MatchResult {
     locationScore: number;
     categoryScore: number;
     educationScore: number;
+    respBonus: number;
+    salaryBonus: number;
 }
 export declare function scoreCandidate(job: IJob, profile: IJobseekerProfile & {
     user: {

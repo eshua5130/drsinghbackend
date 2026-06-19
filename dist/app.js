@@ -6,6 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const express_1 = __importDefault(require("express"));
 const cors_1 = __importDefault(require("cors"));
 const cookie_parser_1 = __importDefault(require("cookie-parser"));
+const helmet_1 = __importDefault(require("helmet"));
 const authRoutes_1 = __importDefault(require("./routes/authRoutes"));
 const adminRoutes_1 = __importDefault(require("./routes/adminRoutes"));
 const jobRoutes_1 = __importDefault(require("./routes/jobRoutes"));
@@ -21,7 +22,23 @@ const publicRoutes_1 = __importDefault(require("./routes/publicRoutes"));
 const webManagementRoutes_1 = __importDefault(require("./routes/webManagementRoutes"));
 const auth_1 = require("./middleware/auth");
 const app = (0, express_1.default)();
-app.use((0, cors_1.default)({ origin: process.env.CLIENT_URL || "http://localhost:3001" || "http://localhost:3001", credentials: true }));
+// Trust proxy to correctly identify client IP behind load balancers/proxies
+app.set("trust proxy", 1);
+app.use((0, cors_1.default)({ origin: process.env.CLIENT_URL || "http://localhost:3001", credentials: true }));
+// Security Middlewares
+app.use((0, helmet_1.default)());
+// Rate Limiting has been removed globally
+// const limiter = rateLimit({
+//   windowMs: 15 * 60 * 1000, // 15 minutes
+//   max: process.env.NODE_ENV === "development" ? 5000 : 100,
+//   message: "Too many requests from this IP, please try again later.",
+//   standardHeaders: true,
+//   legacyHeaders: false,
+//   store: new RedisStore({
+//     sendCommand: (...args: string[]) => redisClient.call(args[0], ...args.slice(1)) as any,
+//   }),
+// });
+// app.use(limiter);
 app.use(express_1.default.json());
 app.use(express_1.default.urlencoded({ extended: true }));
 app.use((0, cookie_parser_1.default)());
@@ -46,6 +63,16 @@ app.get("/api/health", (_req, res) => {
 // 404 fallback
 app.use((_req, res) => {
     res.status(404).json({ success: false, message: "Route not found" });
+});
+// Global Error Handler
+app.use((err, _req, res, _next) => {
+    console.error(err.stack);
+    res.status(err.status || 500).json({
+        success: false,
+        message: err.message || "Internal Server Error",
+        // Only send stack trace in development
+        ...(process.env.NODE_ENV === "development" && { stack: err.stack })
+    });
 });
 exports.default = app;
 //# sourceMappingURL=app.js.map

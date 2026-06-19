@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rateCourse = exports.getStudentDashboard = exports.getStudentCertificates = exports.requestRetake = exports.submitStudentAssignedTest = exports.getStudentAssignedTestQuestions = exports.getStudentAssignedTestById = exports.getStudentAssignedTests = exports.submitAssessment = exports.getLessonQuestions = exports.getStudentActivities = exports.accessStudentLesson = exports.completeStudentLesson = exports.getStudentEnrollments = exports.getStudentCourseContent = exports.getStudentCourseById = exports.getStudentCourses = exports.checkoutCourse = void 0;
+exports.rateCourse = exports.getStudentDashboard = exports.getStudentCertificates = exports.requestRetake = exports.submitStudentAssignedTest = exports.getStudentAssignedTestQuestions = exports.getStudentAssignedTestById = exports.getStudentAssignedTests = exports.submitAssessment = exports.getLessonQuestions = exports.getStudentActivities = exports.accessStudentLesson = exports.completeWorkshop = exports.completeStudentLesson = exports.getStudentEnrollments = exports.getStudentCourseContent = exports.getStudentCourseById = exports.getStudentCourses = exports.checkoutCourse = void 0;
 const Payment_1 = __importDefault(require("../models/Payment"));
 const Course_1 = __importDefault(require("../models/Course"));
 const CourseModule_1 = __importDefault(require("../models/CourseModule"));
@@ -18,18 +18,48 @@ const AssignedTest_1 = __importDefault(require("../models/AssignedTest"));
 const checkoutCourse = async (req, res) => {
     try {
         const { id } = req.params;
-        const { amount, utrNumber } = req.body;
+        const { amount, utrNumber, billingDetails } = req.body;
         if (!amount) {
             res.status(400).json({ success: false, message: "Amount is required" });
-            return;
-        }
-        if (!utrNumber || !utrNumber.trim()) {
-            res.status(400).json({ success: false, message: "Transaction ID / UTR number is required" });
             return;
         }
         const course = await Course_1.default.findById(id);
         if (!course) {
             res.status(404).json({ success: false, message: "Course not found" });
+            return;
+        }
+        // Check if free course
+        if (Number(amount) === 0 || course.price === 0) {
+            const existingEnrollment = await Enrollment_1.default.findOne({ courseId: course._id, studentId: req.user.id });
+            if (existingEnrollment) {
+                res.status(400).json({ success: false, message: "You are already enrolled in this course." });
+                return;
+            }
+            await Enrollment_1.default.create({
+                courseId: course._id,
+                studentId: req.user.id,
+                status: "On Track",
+                progress: 0,
+            });
+            const StudentActivity = require("../models/StudentActivity").default;
+            await StudentActivity.create({
+                studentId: req.user.id,
+                text: `Successfully enrolled in free course: ${course.title}.`,
+            });
+            res.status(201).json({
+                success: true,
+                message: "Successfully enrolled in free course.",
+                isFree: true
+            });
+            return;
+        }
+        if (!utrNumber || !utrNumber.trim()) {
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Transaction ID / UTR number is required",
+            });
             return;
         }
         // Check for existing pending payment for the same course
@@ -48,12 +78,19 @@ const checkoutCourse = async (req, res) => {
         // Process receipt file upload
         const receiptFile = req.files?.receipt?.[0];
         if (!receiptFile) {
-            res.status(400).json({ success: false, message: "Payment receipt screenshot is required" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Payment receipt screenshot is required",
+            });
             return;
         }
         const receiptUrl = await (0, helpers_1.maybeUpload)(receiptFile, "student/receipts");
         if (!receiptUrl) {
-            res.status(500).json({ success: false, message: "Failed to upload payment receipt" });
+            res
+                .status(500)
+                .json({ success: false, message: "Failed to upload payment receipt" });
             return;
         }
         const payment = await Payment_1.default.create({
@@ -64,12 +101,13 @@ const checkoutCourse = async (req, res) => {
             status: "pending", // Payment remains pending until verified by admin
             type: "course",
             courseId: course._id,
+            billingDetails: billingDetails ? JSON.parse(billingDetails) : null,
         });
         // Log student activity
         const StudentActivity = require("../models/StudentActivity").default;
         await StudentActivity.create({
             studentId: req.user.id,
-            text: `Successfully enrolled in ${course.title} and submitted payment proof.`
+            text: `Successfully enrolled in ${course.title} and submitted payment proof.`,
         });
         res.status(201).json({
             success: true,
@@ -81,13 +119,13 @@ const checkoutCourse = async (req, res) => {
                 status: payment.status,
                 type: payment.type,
                 receiptUrl: payment.receiptUrl,
-            }
+            },
         });
     }
     catch (error) {
         res.status(500).json({
             success: false,
-            message: error.message || "Failed to complete course checkout"
+            message: error.message || "Failed to complete course checkout",
         });
     }
 };
@@ -95,7 +133,10 @@ exports.checkoutCourse = checkoutCourse;
 const getStudentCourses = async (req, res) => {
     try {
         const { search, type, level, page = "1", limit = "12", sort = "-createdAt", } = req.query;
-        const filter = { status: "Active", type: type || "Course" };
+        const filter = {
+            status: "Active",
+            type: type || "Course",
+        };
         if (level)
             filter.level = level;
         if (search) {
@@ -112,8 +153,12 @@ const getStudentCourses = async (req, res) => {
         const [courses, total, enrollments, payments] = await Promise.all([
             Course_1.default.find(filter).sort(sort).skip(skip).limit(limitNum).lean(),
             Course_1.default.countDocuments(filter),
-            Enrollment_1.default.find({ studentId: req.user.id }).select("courseId status").lean(),
-            Payment_1.default.find({ user: req.user.id, type: "course" }).select("courseId status").lean(),
+            Enrollment_1.default.find({ studentId: req.user.id })
+                .select("courseId status")
+                .lean(),
+            Payment_1.default.find({ user: req.user.id, type: "course" })
+                .select("courseId status")
+                .lean(),
         ]);
         const enrollmentMap = new Map(enrollments.map((e) => [e.courseId.toString(), e.status]));
         const paymentMap = new Map(payments.map((p) => [p.courseId?.toString(), p.status]));
@@ -134,7 +179,9 @@ const getStudentCourses = async (req, res) => {
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: "Failed to fetch student courses" });
+        res
+            .status(500)
+            .json({ success: false, message: "Failed to fetch student courses" });
     }
 };
 exports.getStudentCourses = getStudentCourses;
@@ -147,24 +194,46 @@ const getStudentCourseById = async (req, res) => {
             return;
         }
         // Query enrollment and payment status for the current student
-        const enrollment = await Enrollment_1.default.findOne({ courseId: id, studentId: req.user.id }).lean();
-        const payment = await Payment_1.default.findOne({ courseId: id, user: req.user.id, type: "course" }).sort("-createdAt").lean();
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: id,
+            studentId: req.user.id,
+        }).lean();
+        const payment = await Payment_1.default.findOne({
+            courseId: id,
+            user: req.user.id,
+            type: "course",
+        })
+            .sort("-createdAt")
+            .lean();
         res.json({
             success: true,
             course: { ...course, _id: course._id.toString() },
-            enrollment: enrollment ? {
-                ...enrollment,
-                _id: enrollment._id.toString(),
-                courseId: enrollment.courseId.toString(),
-                studentId: enrollment.studentId.toString(),
-                completedLessons: (enrollment.completedLessons ?? []).map((l) => l.toString()),
-                lastAccessedLesson: enrollment.lastAccessedLesson ? enrollment.lastAccessedLesson.toString() : null,
-            } : null,
-            payment: payment ? { ...payment, _id: payment._id.toString(), user: payment.user.toString(), courseId: payment.courseId?.toString() } : null,
+            enrollment: enrollment
+                ? {
+                    ...enrollment,
+                    _id: enrollment._id.toString(),
+                    courseId: enrollment.courseId.toString(),
+                    studentId: enrollment.studentId.toString(),
+                    completedLessons: (enrollment.completedLessons ?? []).map((l) => l.toString()),
+                    lastAccessedLesson: enrollment.lastAccessedLesson
+                        ? enrollment.lastAccessedLesson.toString()
+                        : null,
+                }
+                : null,
+            payment: payment
+                ? {
+                    ...payment,
+                    _id: payment._id.toString(),
+                    user: payment.user.toString(),
+                    courseId: payment.courseId?.toString(),
+                }
+                : null,
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: "Failed to fetch course details" });
+        res
+            .status(500)
+            .json({ success: false, message: "Failed to fetch course details" });
     }
 };
 exports.getStudentCourseById = getStudentCourseById;
@@ -172,7 +241,10 @@ const getStudentCourseContent = async (req, res) => {
     try {
         const { id } = req.params;
         // Check if the current student has a verified enrollment
-        const isEnrolled = await Enrollment_1.default.exists({ courseId: id, studentId: req.user.id });
+        const isEnrolled = await Enrollment_1.default.exists({
+            courseId: id,
+            studentId: req.user.id,
+        });
         const [modules, lessons] = await Promise.all([
             CourseModule_1.default.find({ courseId: id }).sort("order").lean(),
             CourseLesson_1.default.find({ courseId: id }).lean(),
@@ -191,7 +263,8 @@ const getStudentCourseContent = async (req, res) => {
             };
             if (!isEnrolled) {
                 lessonData.url = "";
-                lessonData.description = "Enroll in this course to view lesson details.";
+                lessonData.description =
+                    "Enroll in this course to view lesson details.";
             }
             moduleMap[mid].push(lessonData);
         });
@@ -204,7 +277,9 @@ const getStudentCourseContent = async (req, res) => {
         res.json({ success: true, modules: result });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: "Failed to fetch course content" });
+        res
+            .status(500)
+            .json({ success: false, message: "Failed to fetch course content" });
     }
 };
 exports.getStudentCourseContent = getStudentCourseContent;
@@ -220,18 +295,22 @@ const getStudentEnrollments = async (req, res) => {
                 enrolledDate: e.enrolledDate,
                 progress: e.progress,
                 status: e.status,
-                course: e.courseId ? {
-                    ...e.courseId,
-                    _id: e.courseId._id.toString(),
-                    lastAccessedLesson: e.lastAccessedLesson ? e.lastAccessedLesson.toString() : null
-                } : null,
+                course: e.courseId
+                    ? {
+                        ...e.courseId,
+                        _id: e.courseId._id.toString(),
+                        lastAccessedLesson: e.lastAccessedLesson
+                            ? e.lastAccessedLesson.toString()
+                            : null,
+                    }
+                    : null,
             })),
         });
     }
     catch (error) {
         res.status(500).json({
             success: false,
-            message: error.message || "Failed to fetch student enrollments"
+            message: error.message || "Failed to fetch student enrollments",
         });
     }
 };
@@ -239,30 +318,39 @@ exports.getStudentEnrollments = getStudentEnrollments;
 const completeStudentLesson = async (req, res) => {
     try {
         const { id, lessonId } = req.params;
-        const enrollment = await Enrollment_1.default.findOne({ courseId: id, studentId: req.user.id });
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: id,
+            studentId: req.user.id,
+        });
         if (!enrollment) {
-            res.status(404).json({ success: false, message: "Enrollment not found for this course." });
+            res
+                .status(404)
+                .json({
+                success: false,
+                message: "Enrollment not found for this course.",
+            });
             return;
         }
         const lesson = await CourseLesson_1.default.findById(lessonId);
         const courseObj = await Course_1.default.findById(id);
         const StudentActivity = require("../models/StudentActivity").default;
         const lessonObjectId = new mongoose_1.default.Types.ObjectId(lessonId);
-        let completedStrings = (enrollment.completedLessons ?? []).map(l => l.toString());
+        let completedStrings = (enrollment.completedLessons ?? []).map((l) => l.toString());
         if (!completedStrings.includes(lessonId)) {
             enrollment.completedLessons.push(lessonObjectId);
             completedStrings.push(lessonId);
             if (lesson && courseObj) {
                 await StudentActivity.create({
                     studentId: req.user.id,
-                    text: `Completed lesson: ${lesson.title} in ${courseObj.title}.`
+                    text: `Completed lesson: ${lesson.title} in ${courseObj.title}.`,
                 });
             }
         }
         // Set as last accessed
         enrollment.lastAccessedLesson = lessonObjectId;
-        // Calculate progress
-        const totalLessons = await CourseLesson_1.default.countDocuments({ courseId: id });
+        // Calculate progress — count only lessons that belong to active modules
+        const moduleIds = await CourseModule_1.default.find({ courseId: id }).distinct("_id");
+        const totalLessons = await CourseLesson_1.default.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
         if (totalLessons > 0) {
             const prevProgress = enrollment.progress;
             enrollment.progress = Math.round((enrollment.completedLessons.length / totalLessons) * 100);
@@ -271,7 +359,7 @@ const completeStudentLesson = async (req, res) => {
                 if (prevProgress < 100 && courseObj) {
                     await StudentActivity.create({
                         studentId: req.user.id,
-                        text: `Earned Certificate of Excellence in ${courseObj.title}.`
+                        text: `Earned Certificate of Excellence in ${courseObj.title}.`,
                     });
                 }
             }
@@ -285,20 +373,62 @@ const completeStudentLesson = async (req, res) => {
             message: "Lesson marked as complete.",
             progress: enrollment.progress,
             completedLessons: completedStrings,
-            lastAccessedLesson: enrollment.lastAccessedLesson.toString()
+            lastAccessedLesson: enrollment.lastAccessedLesson.toString(),
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to mark lesson complete" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to mark lesson complete",
+        });
     }
 };
 exports.completeStudentLesson = completeStudentLesson;
+const completeWorkshop = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const StudentActivity = require("../models/StudentActivity").default;
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: id,
+            studentId: req.user.id,
+        });
+        if (!enrollment) {
+            res.status(404).json({ success: false, message: "Enrollment not found for this workshop." });
+            return;
+        }
+        const courseObj = await Course_1.default.findById(id);
+        enrollment.progress = 100;
+        enrollment.status = "Completed";
+        await enrollment.save();
+        if (courseObj) {
+            await StudentActivity.create({
+                studentId: req.user.id,
+                text: `Completed workshop: ${courseObj.title}.`,
+            });
+        }
+        res.json({ success: true, message: "Workshop marked as complete." });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to mark workshop complete" });
+    }
+};
+exports.completeWorkshop = completeWorkshop;
 const accessStudentLesson = async (req, res) => {
     try {
         const { id, lessonId } = req.params;
-        const enrollment = await Enrollment_1.default.findOne({ courseId: id, studentId: req.user.id });
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: id,
+            studentId: req.user.id,
+        });
         if (!enrollment) {
-            res.status(404).json({ success: false, message: "Enrollment not found for this course." });
+            res
+                .status(404)
+                .json({
+                success: false,
+                message: "Enrollment not found for this course.",
+            });
             return;
         }
         // Set as last accessed
@@ -307,11 +437,16 @@ const accessStudentLesson = async (req, res) => {
         res.json({
             success: true,
             message: "Last accessed lesson updated.",
-            lastAccessedLesson: enrollment.lastAccessedLesson.toString()
+            lastAccessedLesson: enrollment.lastAccessedLesson.toString(),
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to update last accessed lesson" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to update last accessed lesson",
+        });
     }
 };
 exports.accessStudentLesson = accessStudentLesson;
@@ -327,14 +462,14 @@ const getStudentActivities = async (req, res) => {
             activities: activities.map((act) => ({
                 _id: act._id.toString(),
                 text: act.text,
-                createdAt: act.createdAt
-            }))
+                createdAt: act.createdAt,
+            })),
         });
     }
     catch (error) {
         res.status(500).json({
             success: false,
-            message: error.message || "Failed to fetch recent activities"
+            message: error.message || "Failed to fetch recent activities",
         });
     }
 };
@@ -353,9 +488,17 @@ const getLessonQuestions = async (req, res) => {
     try {
         const { id, lessonId } = req.params;
         // Must be enrolled to take assessment
-        const enrolled = await Enrollment_1.default.exists({ courseId: id, studentId: req.user.id });
+        const enrolled = await Enrollment_1.default.exists({
+            courseId: id,
+            studentId: req.user.id,
+        });
         if (!enrolled) {
-            res.status(403).json({ success: false, message: "Enroll in this course to access assessments." });
+            res
+                .status(403)
+                .json({
+                success: false,
+                message: "Enroll in this course to access assessments.",
+            });
             return;
         }
         const questions = await CourseLessonQuestion_1.default.find({ lessonId })
@@ -369,10 +512,19 @@ const getLessonQuestions = async (req, res) => {
             explanation: q.explanation || "",
         }));
         const shuffledQuestions = shuffleArray(safe);
-        res.json({ success: true, questions: shuffledQuestions, total: shuffledQuestions.length });
+        res.json({
+            success: true,
+            questions: shuffledQuestions,
+            total: shuffledQuestions.length,
+        });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to fetch questions" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to fetch questions",
+        });
     }
 };
 exports.getLessonQuestions = getLessonQuestions;
@@ -382,14 +534,26 @@ const submitAssessment = async (req, res) => {
         const { id, lessonId } = req.params;
         // answers: { [questionId]: "A" | "B" | "C" | "D" }
         const { answers } = req.body;
-        const enrollment = await Enrollment_1.default.findOne({ courseId: id, studentId: req.user.id });
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: id,
+            studentId: req.user.id,
+        });
         if (!enrollment) {
-            res.status(404).json({ success: false, message: "Enrollment not found." });
+            res
+                .status(404)
+                .json({ success: false, message: "Enrollment not found." });
             return;
         }
-        const questions = await CourseLessonQuestion_1.default.find({ lessonId }).sort("order").lean();
+        const questions = await CourseLessonQuestion_1.default.find({ lessonId })
+            .sort("order")
+            .lean();
         if (questions.length === 0) {
-            res.status(400).json({ success: false, message: "No questions found for this assessment." });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "No questions found for this assessment.",
+            });
             return;
         }
         // Score the answers
@@ -428,13 +592,14 @@ const submitAssessment = async (req, res) => {
                 if (lesson && courseObj) {
                     await StudentActivity.create({
                         studentId: req.user.id,
-                        text: `Passed assessment: ${lesson.title} in ${courseObj.title} with ${score}%.`
+                        text: `Passed assessment: ${lesson.title} in ${courseObj.title} with ${score}%.`,
                     });
                 }
             }
             enrollment.lastAccessedLesson = lessonObjectId;
-            // Recalculate progress
-            const totalLessons = await CourseLesson_1.default.countDocuments({ courseId: id });
+            // Recalculate progress — count only lessons in active modules
+            const moduleIds = await CourseModule_1.default.find({ courseId: id }).distinct("_id");
+            const totalLessons = await CourseLesson_1.default.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
             if (totalLessons > 0) {
                 const prevProgress = enrollment.progress;
                 enrollment.progress = Math.round((enrollment.completedLessons.length / totalLessons) * 100);
@@ -443,7 +608,7 @@ const submitAssessment = async (req, res) => {
                     if (prevProgress < 100 && courseObj) {
                         await StudentActivity.create({
                             studentId: req.user.id,
-                            text: `Earned Certificate of Excellence in ${courseObj.title}.`
+                            text: `Earned Certificate of Excellence in ${courseObj.title}.`,
                         });
                     }
                 }
@@ -466,7 +631,12 @@ const submitAssessment = async (req, res) => {
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to submit assessment" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to submit assessment",
+        });
     }
 };
 exports.submitAssessment = submitAssessment;
@@ -477,7 +647,7 @@ const getStudentAssignedTests = async (req, res) => {
         const assignments = await AssignedTest_1.default.find({ studentId })
             .populate({
             path: "testId",
-            populate: { path: "course", select: "title" }
+            populate: { path: "course", select: "title" },
         })
             .populate("resultId")
             .lean();
@@ -494,21 +664,28 @@ const getStudentAssignedTests = async (req, res) => {
                 assignedAt: a.assignedAt,
                 completedAt: a.completedAt,
                 retakeRequested: a.retakeRequested,
-                result: a.resultId ? {
-                    _id: a.resultId._id.toString(),
-                    score: a.resultId.score,
-                    grade: a.resultId.grade,
-                    correctAnswers: a.resultId.correctAnswers,
-                    totalQuestions: a.resultId.totalQuestions,
-                    duration: a.resultId.duration,
-                    status: a.resultId.status,
-                    createdAt: a.resultId.createdAt
-                } : null
-            }))
+                result: a.resultId
+                    ? {
+                        _id: a.resultId._id.toString(),
+                        score: a.resultId.score,
+                        grade: a.resultId.grade,
+                        correctAnswers: a.resultId.correctAnswers,
+                        totalQuestions: a.resultId.totalQuestions,
+                        duration: a.resultId.duration,
+                        status: a.resultId.status,
+                        createdAt: a.resultId.createdAt,
+                    }
+                    : null,
+            })),
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to fetch student assigned tests" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to fetch student assigned tests",
+        });
     }
 };
 exports.getStudentAssignedTests = getStudentAssignedTests;
@@ -519,12 +696,14 @@ const getStudentAssignedTestById = async (req, res) => {
         const assignment = await AssignedTest_1.default.findOne({ _id: id, studentId })
             .populate({
             path: "testId",
-            populate: { path: "course", select: "title" }
+            populate: { path: "course", select: "title" },
         })
             .populate("resultId")
             .lean();
         if (!assignment) {
-            res.status(404).json({ success: false, message: "Assigned test not found" });
+            res
+                .status(404)
+                .json({ success: false, message: "Assigned test not found" });
             return;
         }
         res.json({
@@ -540,21 +719,28 @@ const getStudentAssignedTestById = async (req, res) => {
                 assignedAt: assignment.assignedAt,
                 completedAt: assignment.completedAt,
                 retakeRequested: assignment.retakeRequested,
-                result: assignment.resultId ? {
-                    _id: assignment.resultId._id.toString(),
-                    score: assignment.resultId.score,
-                    grade: assignment.resultId.grade,
-                    correctAnswers: assignment.resultId.correctAnswers,
-                    totalQuestions: assignment.resultId.totalQuestions,
-                    duration: assignment.resultId.duration,
-                    status: assignment.resultId.status,
-                    createdAt: assignment.resultId.createdAt
-                } : null
-            }
+                result: assignment.resultId
+                    ? {
+                        _id: assignment.resultId._id.toString(),
+                        score: assignment.resultId.score,
+                        grade: assignment.resultId.grade,
+                        correctAnswers: assignment.resultId.correctAnswers,
+                        totalQuestions: assignment.resultId.totalQuestions,
+                        duration: assignment.resultId.duration,
+                        status: assignment.resultId.status,
+                        createdAt: assignment.resultId.createdAt,
+                    }
+                    : null,
+            },
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to fetch assigned test details" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to fetch assigned test details",
+        });
     }
 };
 exports.getStudentAssignedTestById = getStudentAssignedTestById;
@@ -562,12 +748,19 @@ const getStudentAssignedTestQuestions = async (req, res) => {
     try {
         const studentId = req.user.id;
         const { id: assignedTestId } = req.params;
-        const assignment = await AssignedTest_1.default.findOne({ _id: assignedTestId, studentId });
+        const assignment = await AssignedTest_1.default.findOne({
+            _id: assignedTestId,
+            studentId,
+        });
         if (!assignment) {
-            res.status(404).json({ success: false, message: "Assigned test not found" });
+            res
+                .status(404)
+                .json({ success: false, message: "Assigned test not found" });
             return;
         }
-        const questions = await SkillQuestion_1.default.find({ testId: assignment.testId }).sort("createdAt").lean();
+        const questions = await SkillQuestion_1.default.find({ testId: assignment.testId })
+            .sort("createdAt")
+            .lean();
         // Serialize and hide correct answer
         const mappedQuestions = questions.map((q) => ({
             id: q._id.toString(),
@@ -576,17 +769,22 @@ const getStudentAssignedTestQuestions = async (req, res) => {
                 { id: "A", text: q.options.a },
                 { id: "B", text: q.options.b },
                 { id: "C", text: q.options.c },
-                { id: "D", text: q.options.d }
-            ]
+                { id: "D", text: q.options.d },
+            ],
         }));
         const shuffledQuestions = shuffleArray(mappedQuestions);
         res.json({
             success: true,
-            questions: shuffledQuestions
+            questions: shuffledQuestions,
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to fetch questions" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to fetch questions",
+        });
     }
 };
 exports.getStudentAssignedTestQuestions = getStudentAssignedTestQuestions;
@@ -595,19 +793,31 @@ const submitStudentAssignedTest = async (req, res) => {
         const studentId = req.user.id;
         const { id: assignedTestId } = req.params;
         const { answers, duration = "", violations = 0 } = req.body;
-        const assignment = await AssignedTest_1.default.findOne({ _id: assignedTestId, studentId }).populate("testId");
+        const assignment = await AssignedTest_1.default.findOne({
+            _id: assignedTestId,
+            studentId,
+        }).populate("testId");
         if (!assignment) {
-            res.status(404).json({ success: false, message: "Assigned test not found" });
+            res
+                .status(404)
+                .json({ success: false, message: "Assigned test not found" });
             return;
         }
         if (assignment.status === "Completed") {
-            res.status(400).json({ success: false, message: "This test has already been completed" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "This test has already been completed",
+            });
             return;
         }
         const test = assignment.testId;
         const questions = await SkillQuestion_1.default.find({ testId: test._id }).lean();
         if (questions.length === 0) {
-            res.status(400).json({ success: false, message: "No questions found for this test" });
+            res
+                .status(400)
+                .json({ success: false, message: "No questions found for this test" });
             return;
         }
         let correct = 0;
@@ -622,7 +832,7 @@ const submitStudentAssignedTest = async (req, res) => {
                 questionId: questionIdStr,
                 studentAnswer,
                 correctAnswer,
-                isCorrect
+                isCorrect,
             };
         });
         const score = Math.round((correct / questions.length) * 100);
@@ -650,7 +860,7 @@ const submitStudentAssignedTest = async (req, res) => {
             totalQuestions: questions.length,
             duration,
             status,
-            violations
+            violations,
         });
         // Update assignment
         assignment.status = "Completed";
@@ -660,7 +870,7 @@ const submitStudentAssignedTest = async (req, res) => {
         // Update SkillTest aggregates
         const allResults = await SkillResult_1.default.find({ testId: test._id }).lean();
         const totalAttempts = allResults.length;
-        const passedAttempts = allResults.filter(r => r.status === "Passed").length;
+        const passedAttempts = allResults.filter((r) => r.status === "Passed").length;
         const sumScores = allResults.reduce((sum, r) => sum + r.score, 0);
         test.attempts = totalAttempts;
         test.passRate = Math.round((passedAttempts / totalAttempts) * 100);
@@ -677,12 +887,17 @@ const submitStudentAssignedTest = async (req, res) => {
                 totalQuestions: questions.length,
                 duration,
                 status,
-                createdAt: skillResult.createdAt
-            }
+                createdAt: skillResult.createdAt,
+            },
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to submit skill test" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to submit skill test",
+        });
     }
 };
 exports.submitStudentAssignedTest = submitStudentAssignedTest;
@@ -692,22 +907,34 @@ const requestRetake = async (req, res) => {
         const { id } = req.params;
         const assignment = await AssignedTest_1.default.findOne({ _id: id, studentId });
         if (!assignment) {
-            res.status(404).json({ success: false, message: "Assigned test not found" });
+            res
+                .status(404)
+                .json({ success: false, message: "Assigned test not found" });
             return;
         }
         if (assignment.status !== "Completed") {
-            res.status(400).json({ success: false, message: "Only completed tests can be requested for retake" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Only completed tests can be requested for retake",
+            });
             return;
         }
         assignment.retakeRequested = true;
         await assignment.save();
         res.json({
             success: true,
-            message: "Retake requested successfully"
+            message: "Retake requested successfully",
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to request retake" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to request retake",
+        });
     }
 };
 exports.requestRetake = requestRetake;
@@ -722,8 +949,11 @@ const getStudentCertificates = async (req, res) => {
             .populate("enrollmentId", "enrolledDate updatedAt")
             .lean();
         // 2. Completed enrollments WITHOUT a certificate (pending)
-        const issuedEnrollmentIds = new Set(issued.map((c) => c.enrollmentId.toString()));
-        const completedEnrollments = await Enrollment_1.default.find({ studentId, status: "Completed" })
+        const issuedEnrollmentIds = new Set(issued.map((c) => c.enrollmentId?._id?.toString() ?? c.enrollmentId?.toString()));
+        const completedEnrollments = await Enrollment_1.default.find({
+            studentId,
+            status: "Completed",
+        })
             .populate("courseId", "title type instructor skills")
             .lean();
         const pending = completedEnrollments
@@ -739,7 +969,10 @@ const getStudentCertificates = async (req, res) => {
             progress: e.progress,
         }));
         // 3. In-progress enrollments
-        const inProgress = await Enrollment_1.default.find({ studentId, status: { $ne: "Completed" } })
+        const inProgress = await Enrollment_1.default.find({
+            studentId,
+            status: { $ne: "Completed" },
+        })
             .populate("courseId", "title type instructor")
             .lean();
         res.json({
@@ -773,7 +1006,12 @@ const getStudentCertificates = async (req, res) => {
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to fetch certificates" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to fetch certificates",
+        });
     }
 };
 exports.getStudentCertificates = getStudentCertificates;
@@ -808,15 +1046,15 @@ const getStudentDashboard = async (req, res) => {
         // 4. Fetch upcoming / assigned tests (status: Assigned or Started)
         const upcomingTestsData = await AssignedTest_1.default.find({
             studentId,
-            status: { $in: ["Assigned", "Started"] }
+            status: { $in: ["Assigned", "Started"] },
         })
             .populate({
             path: "testId",
-            select: "title duration"
+            select: "title duration",
         })
             .populate({
             path: "courseId",
-            select: "title"
+            select: "title",
         })
             .sort({ assignedAt: -1 })
             .lean();
@@ -837,10 +1075,12 @@ const getStudentDashboard = async (req, res) => {
             };
         });
         // 5. Recommended Courses (Active courses, not enrolled, limit 3)
-        const enrolledCourseIds = enrollments.map((e) => e.courseId?._id).filter(Boolean);
+        const enrolledCourseIds = enrollments
+            .map((e) => e.courseId?._id)
+            .filter(Boolean);
         const recommendedCoursesData = await Course_1.default.find({
             status: "Active",
-            _id: { $nin: enrolledCourseIds }
+            _id: { $nin: enrolledCourseIds },
         })
             .sort({ rating: -1, enrolled: -1 })
             .limit(3)
@@ -865,11 +1105,16 @@ const getStudentDashboard = async (req, res) => {
                 continueLearning,
                 upcomingTests,
                 recommendedCourses,
-            }
+            },
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to fetch dashboard data" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to fetch dashboard data",
+        });
     }
 };
 exports.getStudentDashboard = getStudentDashboard;
@@ -879,16 +1124,47 @@ const rateCourse = async (req, res) => {
         const { id } = req.params;
         const { rating, comment } = req.body;
         if (!rating || rating < 1 || rating > 5) {
-            res.status(400).json({ success: false, message: "Rating must be a number between 1 and 5" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Rating must be a number between 1 and 5",
+            });
             return;
         }
-        const enrollment = await Enrollment_1.default.findOne({ courseId: id, studentId: req.user.id });
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: id,
+            studentId: req.user.id,
+        });
         if (!enrollment) {
-            res.status(404).json({ success: false, message: "Enrollment not found for this course." });
+            res
+                .status(404)
+                .json({
+                success: false,
+                message: "Enrollment not found for this course.",
+            });
             return;
+        }
+        // Re-derive progress from module-scoped lesson count to handle stale values
+        if (enrollment.status !== "Completed" || enrollment.progress < 100) {
+            const moduleIds = await CourseModule_1.default.find({ courseId: id }).distinct("_id");
+            const totalLessons = await CourseLesson_1.default.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
+            if (totalLessons > 0) {
+                const recalculated = Math.round((enrollment.completedLessons.length / totalLessons) * 100);
+                if (recalculated === 100) {
+                    enrollment.progress = 100;
+                    enrollment.status = "Completed";
+                    await enrollment.save();
+                }
+            }
         }
         if (enrollment.status !== "Completed" && enrollment.progress < 100) {
-            res.status(400).json({ success: false, message: "You must complete the course or workshop before rating it." });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "You must complete the course or workshop before rating it.",
+            });
             return;
         }
         // Save rating details to enrollment
@@ -900,8 +1176,13 @@ const rateCourse = async (req, res) => {
         const courseObj = await Course_1.default.findById(id);
         if (courseObj) {
             const result = await Enrollment_1.default.aggregate([
-                { $match: { courseId: new mongoose_1.default.Types.ObjectId(id), rating: { $exists: true, $ne: null } } },
-                { $group: { _id: null, avgRating: { $avg: "$rating" } } }
+                {
+                    $match: {
+                        courseId: new mongoose_1.default.Types.ObjectId(id),
+                        rating: { $exists: true, $ne: null },
+                    },
+                },
+                { $group: { _id: null, avgRating: { $avg: "$rating" } } },
             ]);
             const avg = result[0]?.avgRating || Number(rating);
             courseObj.rating = parseFloat(avg.toFixed(1));
@@ -915,7 +1196,12 @@ const rateCourse = async (req, res) => {
         });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Failed to rate course" });
+        res
+            .status(500)
+            .json({
+            success: false,
+            message: error.message || "Failed to rate course",
+        });
     }
 };
 exports.rateCourse = rateCourse;

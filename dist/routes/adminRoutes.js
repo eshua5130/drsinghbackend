@@ -8,6 +8,8 @@ const auth_1 = require("../middleware/auth");
 const router = (0, express_1.Router)();
 // All admin routes require a valid token AND admin role
 router.use(auth_1.protect, (0, auth_1.requireRole)("admin"));
+// Profile
+router.put("/profile", adminController_1.updateAdminProfile);
 // Stats — available to all admin roles
 router.get("/stats", adminController_1.getAdminStats);
 router.get("/dashboard", adminController_1.getAdminDashboard);

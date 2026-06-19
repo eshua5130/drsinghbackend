@@ -3,10 +3,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteLeadership = exports.updateLeadership = exports.createLeadership = exports.getLeadership = exports.deleteTestimonial = exports.updateTestimonial = exports.createTestimonial = exports.getTestimonials = exports.deleteFAQ = exports.updateFAQ = exports.createFAQ = exports.getFAQs = void 0;
+exports.deleteBlog = exports.updateBlog = exports.createBlog = exports.getBlogs = exports.deleteEnquiry = exports.getEnquiryById = exports.getEnquiries = exports.deleteLeadership = exports.updateLeadership = exports.createLeadership = exports.getLeadership = exports.deleteTestimonial = exports.updateTestimonial = exports.createTestimonial = exports.getTestimonials = exports.deleteFAQ = exports.updateFAQ = exports.createFAQ = exports.getFAQs = void 0;
 const FAQ_1 = __importDefault(require("../../models/FAQ"));
 const Testimonial_1 = __importDefault(require("../../models/Testimonial"));
 const Leadership_1 = __importDefault(require("../../models/Leadership"));
+const ContactInquiry_1 = __importDefault(require("../../models/ContactInquiry"));
+const Blog_1 = __importDefault(require("../../models/Blog"));
 const s3_1 = require("../../utils/s3");
 // ==========================================
 // FAQ Admin CRUD
@@ -286,4 +288,131 @@ const deleteLeadership = async (req, res) => {
     }
 };
 exports.deleteLeadership = deleteLeadership;
+// ==========================================
+// Enquiry Admin
+// ==========================================
+const getEnquiries = async (req, res) => {
+    try {
+        const enquiries = await ContactInquiry_1.default.find().sort({ createdAt: -1 });
+        res.status(200).json({ success: true, enquiries });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to fetch enquiries" });
+    }
+};
+exports.getEnquiries = getEnquiries;
+const getEnquiryById = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const enquiry = await ContactInquiry_1.default.findById(id);
+        if (!enquiry) {
+            res.status(404).json({ success: false, message: "Enquiry not found" });
+            return;
+        }
+        res.status(200).json({ success: true, enquiry });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to fetch enquiry" });
+    }
+};
+exports.getEnquiryById = getEnquiryById;
+const deleteEnquiry = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const enquiry = await ContactInquiry_1.default.findByIdAndDelete(id);
+        if (!enquiry) {
+            res.status(404).json({ success: false, message: "Enquiry not found" });
+            return;
+        }
+        res.status(200).json({ success: true, message: "Enquiry deleted successfully" });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to delete enquiry" });
+    }
+};
+exports.deleteEnquiry = deleteEnquiry;
+// ==========================================
+// Blog Admin CRUD
+// ==========================================
+const getBlogs = async (req, res) => {
+    try {
+        const blogs = await Blog_1.default.find().sort({ createdAt: -1 });
+        res.status(200).json({ success: true, blogs });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to fetch blogs" });
+    }
+};
+exports.getBlogs = getBlogs;
+const createBlog = async (req, res) => {
+    try {
+        const { title, slug, content, author, status } = req.body;
+        if (!title || !content || !author) {
+            res.status(400).json({ success: false, message: "Title, content, and author are required" });
+            return;
+        }
+        let imageUrl = "";
+        if (req.file) {
+            imageUrl = await (0, s3_1.uploadToR2)(req.file, "blogs");
+        }
+        const blog = await Blog_1.default.create({
+            title,
+            slug: slug || undefined, // Mongoose will generate if undefined
+            content,
+            author,
+            image: imageUrl,
+            status: status || "Draft",
+        });
+        res.status(201).json({ success: true, message: "Blog created successfully", blog });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to create blog" });
+    }
+};
+exports.createBlog = createBlog;
+const updateBlog = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { title, slug, content, author, status } = req.body;
+        const blog = await Blog_1.default.findById(id);
+        if (!blog) {
+            res.status(404).json({ success: false, message: "Blog not found" });
+            return;
+        }
+        if (title !== undefined)
+            blog.title = title;
+        if (slug !== undefined)
+            blog.slug = slug;
+        if (content !== undefined)
+            blog.content = content;
+        if (author !== undefined)
+            blog.author = author;
+        if (status !== undefined)
+            blog.status = status;
+        if (req.file) {
+            blog.image = await (0, s3_1.uploadToR2)(req.file, "blogs");
+        }
+        await blog.save();
+        res.status(200).json({ success: true, message: "Blog updated successfully", blog });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to update blog" });
+    }
+};
+exports.updateBlog = updateBlog;
+const deleteBlog = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const blog = await Blog_1.default.findByIdAndDelete(id);
+        if (!blog) {
+            res.status(404).json({ success: false, message: "Blog not found" });
+            return;
+        }
+        res.status(200).json({ success: true, message: "Blog deleted successfully" });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to delete blog" });
+    }
+};
+exports.deleteBlog = deleteBlog;
 //# sourceMappingURL=webManagementController.js.map

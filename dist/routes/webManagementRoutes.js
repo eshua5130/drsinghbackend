@@ -19,5 +19,14 @@ router.get("/leadership", webManagementController_1.getLeadership);
 router.post("/leadership", upload_1.upload.single("image"), webManagementController_1.createLeadership);
 router.put("/leadership/:id", upload_1.upload.single("image"), webManagementController_1.updateLeadership);
 router.delete("/leadership/:id", webManagementController_1.deleteLeadership);
+// Enquiry routes
+router.get("/enquiries", webManagementController_1.getEnquiries);
+router.get("/enquiries/:id", webManagementController_1.getEnquiryById);
+router.delete("/enquiries/:id", webManagementController_1.deleteEnquiry);
+// Blog routes
+router.get("/blogs", webManagementController_1.getBlogs);
+router.post("/blogs", upload_1.upload.single("image"), webManagementController_1.createBlog);
+router.put("/blogs/:id", upload_1.upload.single("image"), webManagementController_1.updateBlog);
+router.delete("/blogs/:id", webManagementController_1.deleteBlog);
 exports.default = router;
 //# sourceMappingURL=webManagementRoutes.js.map

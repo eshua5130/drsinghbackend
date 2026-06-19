@@ -136,7 +136,13 @@ function calculateMatchScore(profile, job) {
         ? 35
         : Math.round((rawSkillCredit / jobSkills.length) * 35);
     const candidateYears = calcYearsOfExperience(profile.workExperience ?? []);
-    const [minY, maxY] = parseRequiredYearRange(job.experience);
+    // Use numeric fields directly; fall back to string parsing for legacy records
+    const minY = (job.minExperience !== undefined && job.minExperience !== null)
+        ? job.minExperience
+        : parseRequiredYearRange(job.experience)[0];
+    const maxY = (job.maxExperience !== undefined && job.maxExperience !== null && job.maxExperience > 0)
+        ? job.maxExperience
+        : parseRequiredYearRange(job.experience)[1];
     const requiredYears = minY;
     let experienceScore;
     let experienceFit;

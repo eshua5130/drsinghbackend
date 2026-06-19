@@ -1,11 +1,44 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.verifyAgencyEmailOtp = exports.sendAgencyEmailOtp = exports.verifyAgencyMobileOtp = exports.sendAgencyMobileOtp = exports.updateAgencyApplicationStatus = exports.getAgencyJobApplications = exports.deleteAgencyJob = exports.updateAgencyJob = exports.createAgencyJob = exports.getAgencyJobById = exports.getAgencyJobs = exports.getAgencyStats = exports.upsertAgencyProfile = exports.getAgencyProfile = void 0;
 const AgencyProfile_1 = __importDefault(require("../../models/AgencyProfile"));
-const Job_1 = __importDefault(require("../../models/Job"));
+const Job_1 = __importStar(require("../../models/Job"));
 const JobApplication_1 = __importDefault(require("../../models/JobApplication"));
 const User_1 = __importDefault(require("../../models/User"));
 const Notification_1 = __importDefault(require("../../models/Notification"));
@@ -253,7 +286,7 @@ const createAgencyJob = async (req, res) => {
         }
         const dbUser = await User_1.default.findById(req.user.id).select("directJobpost").lean();
         const directJobpost = dbUser?.directJobpost ?? false;
-        const { title, location, salary, jobType, category, department, description, requirements, responsibilities, niceToHave, skills, benefits, workMode, employmentLevel, experience, education, status, } = req.body;
+        const { title, location, salary, jobType, category, department, description, requirements, responsibilities, niceToHave, skills, benefits, workMode, employmentLevel, minExperience, maxExperience, education, status, } = req.body;
         if (!title || !location || !jobType || !category || !description || !requirements) {
             res.status(400).json({ success: false, message: "Required fields missing" });
             return;
@@ -262,6 +295,9 @@ const createAgencyJob = async (req, res) => {
         if (!directJobpost && finalStatus === "Active") {
             finalStatus = "Pending";
         }
+        const minExp = minExperience !== undefined ? Number(minExperience) : 0;
+        const maxExp = maxExperience !== undefined ? Number(maxExperience) : 0;
+        const computedExperience = (0, Job_1.formatExperience)(minExp, maxExp);
         const job = await Job_1.default.create({
             title,
             company: profile.companyName,
@@ -278,7 +314,9 @@ const createAgencyJob = async (req, res) => {
             benefits,
             workMode,
             employmentLevel,
-            experience,
+            minExperience: minExp,
+            maxExperience: maxExp,
+            experience: computedExperience,
             education,
             status: finalStatus,
             postedBy: req.user.id,
@@ -309,6 +347,11 @@ const updateAgencyJob = async (req, res) => {
         const updates = { ...req.body };
         if (updates.status === "Active" && !directJobpost) {
             updates.status = "Pending";
+        }
+        if (updates.minExperience !== undefined || updates.maxExperience !== undefined) {
+            const minExp = Number(updates.minExperience) || 0;
+            const maxExp = Number(updates.maxExperience) || 0;
+            updates.experience = (0, Job_1.formatExperience)(minExp, maxExp);
         }
         const job = await Job_1.default.findOneAndUpdate({ _id: req.params.id, organization: profile._id }, updates, { new: true, runValidators: true }).lean();
         if (!job) {
@@ -368,21 +411,32 @@ const getAgencyJobApplications = async (req, res) => {
             });
             return;
         }
+        const appFilter = { jobId: req.params.id, applicationSource: { $ne: "auto-matched" } };
+        const matchedFilter = { jobId: req.params.id, applicationSource: "auto-matched" };
         const { search, status } = req.query;
-        const filter = { jobId: req.params.id };
-        if (status)
-            filter.status = status;
-        if (search) {
-            filter.$or = [
-                { applicantName: { $regex: search, $options: "i" } },
-                { email: { $regex: search, $options: "i" } },
-            ];
+        if (status) {
+            appFilter.status = status;
+            matchedFilter.status = status;
         }
-        const applications = await JobApplication_1.default.find(filter).sort("-appliedDate").lean();
+        if (search) {
+            const searchObj = {
+                $or: [
+                    { applicantName: { $regex: search, $options: "i" } },
+                    { email: { $regex: search, $options: "i" } },
+                ]
+            };
+            appFilter.$or = searchObj.$or;
+            matchedFilter.$or = searchObj.$or;
+        }
+        const [applications, matchedCandidates] = await Promise.all([
+            JobApplication_1.default.find(appFilter).sort("-appliedDate").lean(),
+            JobApplication_1.default.find(matchedFilter).sort("-matchPercentage").lean(),
+        ]);
         res.json({
             success: true,
             job: { ...job, _id: job._id.toString() },
             applications: applications.map((a) => ({ ...a, _id: a._id.toString(), jobId: a.jobId.toString() })),
+            matchedCandidates: matchedCandidates.map((m) => ({ ...m, _id: m._id.toString(), jobId: m.jobId.toString() })),
             total: applications.length,
             directJobpost,
         });
@@ -453,7 +507,7 @@ const sendAgencyMobileOtp = async (req, res) => {
         const localOtp = Math.floor(100000 + Math.random() * 900000).toString();
         const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
         try {
-            await (0, msg91_1.sendOtpViaMSG91)(mobile);
+            await (0, msg91_1.sendOtpViaMSG91)(mobile, localOtp);
         }
         catch (err) {
             console.warn(`[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`);
@@ -464,7 +518,7 @@ const sendAgencyMobileOtp = async (req, res) => {
         profile.phoneOtpExpiry = expiry;
         profile.isPhoneVerified = false;
         await profile.save();
-        res.json({ success: true, message: "OTP sent successfully", otp: localOtp });
+        res.json({ success: true, message: "OTP sent successfully" });
     }
     catch (err) {
         console.error("sendAgencyMobileOtp error:", err);
@@ -549,7 +603,7 @@ const sendAgencyEmailOtp = async (req, res) => {
         }
         // Print to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
         console.log(`[EMAIL OTP] Email OTP for agency user ${req.user.id} (${email}): ${otp}`);
-        res.json({ success: true, message: "OTP sent successfully", otp });
+        res.json({ success: true, message: "OTP sent successfully" });
     }
     catch (err) {
         console.error("sendAgencyEmailOtp error:", err);

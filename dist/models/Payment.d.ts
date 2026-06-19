@@ -10,6 +10,7 @@ export interface IPayment extends Document {
     type: PaymentType;
     courseId?: mongoose.Types.ObjectId;
     internshipId?: mongoose.Types.ObjectId;
+    billingDetails?: any;
     createdAt: Date;
     updatedAt: Date;
 }

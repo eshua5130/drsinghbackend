@@ -9,8 +9,8 @@ const Role_1 = __importDefault(require("../models/Role"));
 const JobseekerProfile_1 = __importDefault(require("../models/JobseekerProfile"));
 const generateToken_1 = __importDefault(require("../utils/generateToken"));
 const AgencyProfile_1 = __importDefault(require("../models/AgencyProfile"));
-const SignupOtp_1 = __importDefault(require("../models/SignupOtp"));
 const msg91_1 = require("../services/msg91");
+const redisClient_1 = __importDefault(require("../config/redisClient"));
 // POST /api/auth/register-admin  — create first/additional admin using a secret key
 const registerAdmin = async (req, res) => {
     try {
@@ -111,8 +111,9 @@ const sendSignupOtp = async (req, res) => {
             return;
         }
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        // Save/upsert OTP
-        await SignupOtp_1.default.findOneAndUpdate({ email: email.toLowerCase() }, { otp, createdAt: new Date() }, { upsert: true, new: true });
+        // Save OTP to Redis with 5-minute expiration
+        const redisKey = `signupOtp:${email.toLowerCase()}`;
+        await redisClient_1.default.set(redisKey, otp, "EX", 300);
         try {
             await (0, msg91_1.sendEmailOtpViaMSG91)(email, otp);
         }
@@ -121,7 +122,7 @@ const sendSignupOtp = async (req, res) => {
         }
         // Log to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
         console.log(`[SIGNUP OTP] Signup OTP for email (${email}): ${otp}`);
-        res.status(200).json({ success: true, message: "Signup OTP sent successfully", otp });
+        res.status(200).json({ success: true, message: "Signup OTP sent successfully" });
     }
     catch (error) {
         console.error("sendSignupOtp error:", error);
@@ -129,10 +130,10 @@ const sendSignupOtp = async (req, res) => {
     }
 };
 exports.sendSignupOtp = sendSignupOtp;
-// POST /api/auth/register  — jobseeker self-registration only
+// POST /api/auth/register  — jobseeker and student self-registration
 const register = async (req, res) => {
     try {
-        const { name, email, password, phone, otp } = req.body;
+        const { name, email, password, phone, otp, portal } = req.body;
         if (!email || !password || !otp) {
             res.status(400).json({
                 success: false,
@@ -146,9 +147,10 @@ const register = async (req, res) => {
             res.status(400).json({ success: false, message: "Invalid email format" });
             return;
         }
-        // Verify OTP first
-        const record = await SignupOtp_1.default.findOne({ email: email.toLowerCase() });
-        if (!record || record.otp !== otp) {
+        // Verify OTP first from Redis
+        const redisKey = `signupOtp:${email.toLowerCase()}`;
+        const cachedOtp = await redisClient_1.default.get(redisKey);
+        if (!cachedOtp || cachedOtp !== otp) {
             res.status(400).json({ success: false, message: "Invalid or expired OTP" });
             return;
         }
@@ -171,14 +173,15 @@ const register = async (req, res) => {
                 return;
             }
         }
-        // Delete verified OTP record
-        await record.deleteOne();
+        // Delete verified OTP record from Redis
+        await redisClient_1.default.del(redisKey);
+        const resolvedPortal = portal === "student" ? "student" : "jobseeker";
         const user = await User_1.default.create({
             name: resolvedName,
             email,
             password,
             phone,
-            userType: "jobseeker",
+            userType: resolvedPortal,
             status: "pending",
             isEmailVerified: true,
         });
@@ -246,27 +249,15 @@ const login = async (req, res) => {
             });
             return;
         }
-        // Pending jobseekers are allowed to log in so they can resume registration
-        // (all other pending users are blocked. If jobseeker has completed registration, they are also blocked).
+        // Pending jobseekers and students are allowed to log in so they can resume registration
+        // or see the "Account Under Review" UI if they have completed registration.
         if (user.status === "pending") {
-            if (user.userType !== "jobseeker") {
+            if (user.userType !== "jobseeker" && user.userType !== "student") {
                 res.status(403).json({
                     success: false,
                     message: "Your account is pending approval.",
                 });
                 return;
-            }
-            else {
-                const jsProfile = await JobseekerProfile_1.default.findOne({ user: user._id })
-                    .select("registrationCompleted")
-                    .lean();
-                if (jsProfile?.registrationCompleted) {
-                    res.status(403).json({
-                        success: false,
-                        message: "Your registration is complete. Your account is pending admin approval.",
-                    });
-                    return;
-                }
             }
         }
         const isMatch = await user.comparePassword(password);
@@ -436,21 +427,23 @@ const forgotPassword = async (req, res) => {
             res.status(200).json({
                 success: true,
                 message: "If that email is registered, an OTP has been sent",
-                otp: mockOtp,
             });
             return;
         }
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        const expiry = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes
-        user.passwordResetOtp = otp;
-        user.passwordResetOtpExpiry = expiry;
-        user.passwordResetVerified = false;
-        await user.save();
+        const redisKey = `pwdResetOtp:${normalizedEmail}`;
+        // Store OTP in Redis for 10 minutes
+        await redisClient_1.default.set(redisKey, otp, "EX", 600);
         console.log(`[DEV] Password reset OTP for ${normalizedEmail}: ${otp}`);
+        try {
+            await (0, msg91_1.sendEmailOtpViaMSG91)(normalizedEmail, otp);
+        }
+        catch (err) {
+            console.warn("Failed to send forgot password email OTP:", err.message);
+        }
         res.status(200).json({
             success: true,
             message: "If that email is registered, an OTP has been sent",
-            otp,
         });
     }
     catch (error) {
@@ -472,23 +465,18 @@ const verifyOtp = async (req, res) => {
             return;
         }
         const normalizedEmail = email.trim().toLowerCase();
-        const user = await User_1.default.findOne({ email: normalizedEmail }).select("+passwordResetOtp +passwordResetOtpExpiry +passwordResetVerified");
-        if (!user || !user.passwordResetOtp || !user.passwordResetOtpExpiry) {
-            res
-                .status(400)
-                .json({ success: false, message: "Invalid or expired OTP" });
+        const redisKey = `pwdResetOtp:${normalizedEmail}`;
+        const cachedOtp = await redisClient_1.default.get(redisKey);
+        if (!cachedOtp) {
+            res.status(400).json({ success: false, message: "Invalid or expired OTP" });
             return;
         }
-        if (user.passwordResetOtpExpiry < new Date()) {
-            res.status(400).json({ success: false, message: "OTP has expired" });
-            return;
-        }
-        if (user.passwordResetOtp !== otp) {
+        if (cachedOtp !== otp) {
             res.status(400).json({ success: false, message: "Invalid OTP" });
             return;
         }
-        user.passwordResetVerified = true;
-        await user.save();
+        // Mark as verified in Redis by updating the key value to "VERIFIED" and resetting TTL to 10 mins
+        await redisClient_1.default.set(redisKey, "VERIFIED", "EX", 600);
         res.status(200).json({ success: true, message: "OTP verified" });
     }
     catch (error) {
@@ -516,16 +504,21 @@ const resetPassword = async (req, res) => {
             return;
         }
         const normalizedEmail = email.trim().toLowerCase();
-        const user = await User_1.default.findOne({ email: normalizedEmail }).select("+password +passwordResetOtp +passwordResetOtpExpiry +passwordResetVerified");
-        if (!user || !user.passwordResetVerified) {
-            res.status(403).json({ success: false, message: "OTP not verified" });
+        const redisKey = `pwdResetOtp:${normalizedEmail}`;
+        const cachedStatus = await redisClient_1.default.get(redisKey);
+        if (cachedStatus !== "VERIFIED") {
+            res.status(403).json({ success: false, message: "OTP not verified or expired" });
+            return;
+        }
+        const user = await User_1.default.findOne({ email: normalizedEmail }).select("+password");
+        if (!user) {
+            res.status(404).json({ success: false, message: "User not found" });
             return;
         }
         user.password = newPassword;
-        user.passwordResetOtp = undefined;
-        user.passwordResetOtpExpiry = undefined;
-        user.passwordResetVerified = undefined;
         await user.save();
+        // Clear verification status from Redis
+        await redisClient_1.default.del(redisKey);
         res
             .status(200)
             .json({ success: true, message: "Password reset successful" });
@@ -579,6 +572,19 @@ const changePassword = async (req, res) => {
 exports.changePassword = changePassword;
 const logout = async (req, res) => {
     try {
+        const authHeader = req.headers.authorization;
+        let token;
+        if (authHeader?.startsWith("Bearer ")) {
+            token = authHeader.split(" ")[1];
+        }
+        else if (req.cookies?.token) {
+            token = req.cookies.token;
+        }
+        if (token) {
+            // Blacklist token in Redis for 7 days (matches the 7d maxAge of the JWT)
+            const blacklistKey = `blacklist:${token}`;
+            await redisClient_1.default.set(blacklistKey, "true", "EX", 7 * 24 * 60 * 60);
+        }
         res.clearCookie("token", { httpOnly: true, sameSite: "strict" });
         res.status(200).json({ success: true, message: "Logged out successfully" });
     }

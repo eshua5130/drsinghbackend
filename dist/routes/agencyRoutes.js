@@ -20,5 +20,9 @@ router.put("/jobs/:id", agencyController_1.updateAgencyJob);
 router.delete("/jobs/:id", agencyController_1.deleteAgencyJob);
 router.get("/jobs/:id/applications", agencyController_1.getAgencyJobApplications);
 router.patch("/jobs/:id/applications/:appId/status", agencyController_1.updateAgencyApplicationStatus);
+const notificationController_1 = require("../controllers/jobseeker/notificationController");
+router.get("/notifications", notificationController_1.getNotifications);
+router.post("/notifications/read-all", notificationController_1.markAllNotificationsAsRead);
+router.patch("/notifications/:id/read", notificationController_1.markNotificationAsRead);
 exports.default = router;
 //# sourceMappingURL=agencyRoutes.js.map

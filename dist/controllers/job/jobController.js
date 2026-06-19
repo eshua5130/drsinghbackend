@@ -1,10 +1,43 @@
 "use strict";
+var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    var desc = Object.getOwnPropertyDescriptor(m, k);
+    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+      desc = { enumerable: true, get: function() { return m[k]; } };
+    }
+    Object.defineProperty(o, k2, desc);
+}) : (function(o, m, k, k2) {
+    if (k2 === undefined) k2 = k;
+    o[k2] = m[k];
+}));
+var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
+    Object.defineProperty(o, "default", { enumerable: true, value: v });
+}) : function(o, v) {
+    o["default"] = v;
+});
+var __importStar = (this && this.__importStar) || (function () {
+    var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function (o) {
+            var ar = [];
+            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
+            return ar;
+        };
+        return ownKeys(o);
+    };
+    return function (mod) {
+        if (mod && mod.__esModule) return mod;
+        var result = {};
+        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
+        __setModuleDefault(result, mod);
+        return result;
+    };
+})();
 var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.updateApplicationStatus = exports.getApplications = exports.approveJob = exports.deleteJob = exports.updateJob = exports.createJob = exports.getJobs = exports.getJobStats = void 0;
-const Job_1 = __importDefault(require("../../models/Job"));
+const Job_1 = __importStar(require("../../models/Job"));
 const JobApplication_1 = __importDefault(require("../../models/JobApplication"));
 const Notification_1 = __importDefault(require("../../models/Notification"));
 const matchingEngine_1 = require("../../utils/matchingEngine");
@@ -39,6 +72,8 @@ const getJobs = async (req, res) => {
             filter.status = status;
         if (category)
             filter.category = category;
+        if (req.query.isFeatured)
+            filter.isFeatured = req.query.isFeatured === "true";
         if (search) {
             filter.$or = [
                 { title: { $regex: search, $options: "i" } },
@@ -83,17 +118,21 @@ exports.getJobs = getJobs;
 // ─── POST /admin/jobs ──────────────────────────────────────────────────────────
 const createJob = async (req, res) => {
     try {
-        const { title, company, location, salary, jobType, category, description, requirements, responsibilities, niceToHave, skills, benefits, status, workMode, employmentLevel, experience, education, } = req.body;
+        const { title, company, location, salary, jobType, category, description, requirements, responsibilities, niceToHave, skills, benefits, status, workMode, employmentLevel, minExperience, maxExperience, education, isFeatured, } = req.body;
         if (!title || !company || !location || !jobType || !category || !description || !requirements) {
             res.status(400).json({ success: false, message: "Required fields missing" });
             return;
         }
+        const minExp = minExperience !== undefined ? Number(minExperience) : 0;
+        const maxExp = maxExperience !== undefined ? Number(maxExperience) : 0;
+        const computedExperience = (0, Job_1.formatExperience)(minExp, maxExp);
         const job = await Job_1.default.create({
             title, company, location, salary: salary || "", jobType, category, description,
             requirements, responsibilities, niceToHave, skills, benefits, workMode,
-            employmentLevel, experience, education,
+            employmentLevel, minExperience: minExp, maxExperience: maxExp, experience: computedExperience, education,
             status: status || "Draft",
             isDirectPost: false,
+            isFeatured: !!isFeatured,
         });
         res.status(201).json({
             success: true,
@@ -101,7 +140,8 @@ const createJob = async (req, res) => {
             job: { ...job.toObject(), _id: job._id.toString() },
         });
     }
-    catch {
+    catch (error) {
+        console.error("Create job error:", error);
         res.status(500).json({ success: false, message: "Failed to create job" });
     }
 };
@@ -110,7 +150,12 @@ exports.createJob = createJob;
 const updateJob = async (req, res) => {
     try {
         const { id } = req.params;
-        const updates = req.body;
+        const updates = { ...req.body };
+        if (updates.minExperience !== undefined && updates.maxExperience !== undefined) {
+            const minExp = Number(updates.minExperience) || 0;
+            const maxExp = Number(updates.maxExperience) || 0;
+            updates.experience = (0, Job_1.formatExperience)(minExp, maxExp);
+        }
         const job = await Job_1.default.findByIdAndUpdate(id, updates, { new: true, runValidators: true }).lean();
         if (!job) {
             res.status(404).json({ success: false, message: "Job not found" });
@@ -235,6 +280,67 @@ const getApplications = async (req, res) => {
             res.status(404).json({ success: false, message: "Job not found" });
             return;
         }
+        // ── SYNC Auto-matched candidates before returning ──
+        if (job.status === "Active") {
+            try {
+                console.log("[getApplications] Syncing auto-matches dynamically...");
+                const matches = await (0, matchingEngine_1.matchCandidatesForJob)(job, 0); // changed to 0 for debugging
+                console.log(`[getApplications] Total matches from matchCandidatesForJob: ${matches.length}`);
+                const manualApps = await JobApplication_1.default.find({ jobId: jobIdObj, applicationSource: { $ne: "auto-matched" } }).lean();
+                const manualUserIds = new Set(manualApps.map(a => a.userId?.toString()).filter(Boolean));
+                const manualEmails = new Set(manualApps.map(a => a.email?.toLowerCase().trim()).filter(Boolean));
+                const filteredMatches = matches.filter(m => {
+                    const uId = m.userId?.toString();
+                    const email = m.email?.toLowerCase().trim();
+                    return !manualUserIds.has(uId) && !manualEmails.has(email);
+                });
+                console.log(`[getApplications] Filtered matches: ${filteredMatches.length}`);
+                const existingAutoMatched = await JobApplication_1.default.find({ jobId: jobIdObj, applicationSource: "auto-matched" }).lean();
+                const existingMap = new Map(existingAutoMatched.map(a => [a.userId?.toString(), a]));
+                const docsToInsert = [];
+                for (const m of filteredMatches) {
+                    const uIdStr = m.userId?.toString() ?? "";
+                    const existing = existingMap.get(uIdStr);
+                    if (existing) {
+                        if (existing.matchPercentage !== m.matchPercentage) {
+                            await JobApplication_1.default.findByIdAndUpdate(existing._id, { matchPercentage: m.matchPercentage, skills: m.skills });
+                        }
+                        existingMap.delete(uIdStr);
+                    }
+                    else {
+                        docsToInsert.push({
+                            jobId: job._id,
+                            userId: m.userId || undefined,
+                            profileId: m.profileId || undefined,
+                            applicantName: m.applicantName,
+                            email: m.email,
+                            phone: m.phone,
+                            role: "",
+                            skills: m.skills,
+                            status: "New",
+                            applicationSource: "auto-matched",
+                            matchPercentage: m.matchPercentage,
+                            appliedDate: new Date(),
+                        });
+                    }
+                }
+                if (docsToInsert.length > 0) {
+                    await JobApplication_1.default.insertMany(docsToInsert);
+                }
+                const toRemoveIds = [];
+                for (const [uid, app] of existingMap.entries()) {
+                    if (app.status === "New") {
+                        toRemoveIds.push(app._id);
+                    }
+                }
+                if (toRemoveIds.length > 0) {
+                    await JobApplication_1.default.deleteMany({ _id: { $in: toRemoveIds } });
+                }
+            }
+            catch (e) {
+                console.error("Error syncing auto-matched candidates:", e);
+            }
+        }
         // ── Manual applications
         const appFilter = { jobId: jobIdObj, applicationSource: { $ne: "auto-matched" } };
         if (status)
@@ -251,8 +357,8 @@ const getApplications = async (req, res) => {
         // ── Auto-matched candidates (always returned, no search filter on matched)
         const matchedFilter = {
             jobId: jobIdObj,
-            applicationSource: "auto-matched",
-            matchPercentage: { $gte: 50 }
+            applicationSource: "auto-matched"
+            // matchPercentage filter temporarily removed
         };
         if (status)
             matchedFilter.status = status;
@@ -300,6 +406,15 @@ const getApplications = async (req, res) => {
                     requiredYears: score.requiredYears,
                     educationMatch: score.educationMatch,
                     locationMatch: score.locationMatch,
+                    coreSkillScore: score.coreSkillScore,
+                    niceSkillScore: score.niceSkillScore,
+                    titleScore: score.titleScore,
+                    expScore: score.expScore,
+                    locationScore: score.locationScore,
+                    categoryScore: score.categoryScore,
+                    educationScore: score.educationScore,
+                    respBonus: score.respBonus,
+                    salaryBonus: score.salaryBonus,
                 };
             }
             return {
@@ -316,6 +431,15 @@ const getApplications = async (req, res) => {
                 requiredYears: breakdown?.requiredYears ?? 0,
                 educationMatch: breakdown?.educationMatch ?? false,
                 locationMatch: breakdown?.locationMatch ?? false,
+                coreSkillScore: breakdown?.coreSkillScore ?? 0,
+                niceSkillScore: breakdown?.niceSkillScore ?? 0,
+                titleScore: breakdown?.titleScore ?? 0,
+                expScore: breakdown?.expScore ?? 0,
+                locationScore: breakdown?.locationScore ?? 0,
+                categoryScore: breakdown?.categoryScore ?? 0,
+                educationScore: breakdown?.educationScore ?? 0,
+                respBonus: breakdown?.respBonus ?? 0,
+                salaryBonus: breakdown?.salaryBonus ?? 0,
             };
         };
         const enrichedManual = applications.map(enrichDocWithScore);

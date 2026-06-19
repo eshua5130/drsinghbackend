@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getAdminDashboard = exports.updatePaymentStatus = exports.getPayments = exports.getReportsAnalytics = exports.getAdminStats = void 0;
+exports.updateAdminProfile = exports.getAdminDashboard = exports.updatePaymentStatus = exports.getPayments = exports.getReportsAnalytics = exports.getAdminStats = void 0;
 const User_1 = __importDefault(require("../models/User"));
 const Payment_1 = __importDefault(require("../models/Payment"));
 const Job_1 = __importDefault(require("../models/Job"));
@@ -313,7 +313,7 @@ const getReportsAnalytics = async (req, res) => {
                 rank: i + 1,
                 name: c.title,
                 meta: `${courseEnrolled} students`,
-                revenue: `$${courseRev.toLocaleString()}`,
+                revenue: `₹${courseRev.toLocaleString()}`,
                 rating: c.rating ? c.rating.toFixed(1) : "0.0"
             };
         });
@@ -361,7 +361,7 @@ const getReportsAnalytics = async (req, res) => {
             },
             {
                 label: "Avg. Transaction",
-                value: `$${avgTxVal}`,
+                value: `₹${avgTxVal}`,
                 note: "From verified payments",
                 icon: "DollarSign",
                 iconBg: "bg-violet-50",
@@ -448,7 +448,7 @@ const getPayments = async (req, res) => {
         }
         const totalPayments = await Payment_1.default.countDocuments(filter);
         const rawPayments = await Payment_1.default.find(filter)
-            .populate("user", "name email")
+            .populate("user", "name email userType")
             .populate("courseId", "title price")
             .populate("internshipId", "title fee")
             .sort("-createdAt")
@@ -457,6 +457,9 @@ const getPayments = async (req, res) => {
             .lean();
         const formattedPayments = rawPayments.map((p) => {
             let item = "Jobseeker Registration Fee";
+            if (p.user?.userType === "student") {
+                item = "Student Registration Fee";
+            }
             let coursePrice = 1000;
             if (p.type === "course" && p.courseId) {
                 item = p.courseId.title;
@@ -491,9 +494,10 @@ const getPayments = async (req, res) => {
                 item,
                 amount: p.amount,
                 coursePrice,
-                paymentMethod: p.type === "course" ? "Credit Card" : "UPI",
+                paymentMethod: "UPI / Bank Transfer",
                 date: formattedDate,
                 status: statusStr,
+                billingDetails: p.billingDetails || null,
             };
         });
         // Compute Stats
@@ -610,6 +614,28 @@ const updatePaymentStatus = async (req, res) => {
         }
         payment.status = status;
         await payment.save();
+        // ---- Send SMS if verified ----
+        if (status === "verified" && payment.user) {
+            const User = require("../models/User").default;
+            const user = await User.findById(payment.user);
+            if (user && user.phone) {
+                const { sendPaymentSuccessSMS } = require("../services/msg91");
+                let smsType = null;
+                if (payment.type === "course" || payment.type === "internship") {
+                    smsType = "course";
+                }
+                else if (payment.type === "registration") {
+                    smsType = "registration";
+                }
+                if (smsType) {
+                    await sendPaymentSuccessSMS(user.phone, smsType, {
+                        name: user.name || "User",
+                        amount: payment.amount,
+                        number: payment.utrNumber || payment._id.toString()
+                    });
+                }
+            }
+        }
         // If verified and type is course, enroll student
         if (status === "verified" && payment.type === "course" && payment.courseId) {
             const Enrollment = require("../models/Enrollment").default;
@@ -748,9 +774,66 @@ const getAdminDashboard = async (req, res) => {
     catch (error) {
         res.status(500).json({
             success: false,
-            message: error.message || "Failed to fetch dashboard data",
+            message: error.message || "Failed to fetch admin dashboard data"
         });
     }
 };
 exports.getAdminDashboard = getAdminDashboard;
+// PUT /api/admin/profile
+const updateAdminProfile = async (req, res) => {
+    try {
+        const userId = req.user?.id;
+        const { fullName, phone, username } = req.body;
+        const user = await User_1.default.findById(userId);
+        if (!user) {
+            res.status(404).json({ success: false, message: "User not found" });
+            return;
+        }
+        if (fullName)
+            user.name = fullName;
+        if (phone !== undefined) {
+            const phoneRegex = /^\d{10}$/;
+            if (phone && !phoneRegex.test(phone)) {
+                res.status(400).json({ success: false, message: "Phone number must be exactly 10 digits" });
+                return;
+            }
+            if (phone) {
+                const existingPhone = await User_1.default.findOne({ phone, _id: { $ne: userId } });
+                if (existingPhone) {
+                    res.status(409).json({ success: false, message: "Phone number already in use" });
+                    return;
+                }
+            }
+            user.phone = phone;
+        }
+        if (username !== undefined) {
+            if (username !== user.username) {
+                if (username) {
+                    const taken = await User_1.default.findOne({ username });
+                    if (taken) {
+                        res.status(409).json({ success: false, message: "Username already taken" });
+                        return;
+                    }
+                }
+                user.username = username;
+            }
+        }
+        await user.save();
+        res.status(200).json({
+            success: true,
+            message: "Profile updated successfully",
+            user: {
+                name: user.name,
+                email: user.email,
+                phone: user.phone,
+                username: user.username,
+            }
+        });
+    }
+    catch (error) {
+        console.error("updateAdminProfile error:", error);
+        res.status(500).json({ success: false, message: "Server error" });
+    }
+};
+exports.updateAdminProfile = updateAdminProfile;
 //# sourceMappingURL=adminController.js.map

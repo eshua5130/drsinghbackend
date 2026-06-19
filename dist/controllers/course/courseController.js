@@ -9,6 +9,7 @@ const CourseModule_1 = __importDefault(require("../../models/CourseModule"));
 const CourseLesson_1 = __importDefault(require("../../models/CourseLesson"));
 const Enrollment_1 = __importDefault(require("../../models/Enrollment"));
 const s3_1 = require("../../utils/s3");
+const courseAnnouncementQueue_1 = require("../../queues/courseAnnouncementQueue");
 const serialize = (doc) => ({ ...doc, _id: doc._id.toString() });
 // ─── Stats ────────────────────────────────────────────────────────────────────
 const getCourseStats = async (_req, res) => {
@@ -43,6 +44,8 @@ const getCourses = async (req, res) => {
             filter.level = level;
         if (status)
             filter.status = status;
+        if (req.query.isFeatured)
+            filter.isFeatured = req.query.isFeatured === "true";
         if (search) {
             filter.$or = [
                 { title: { $regex: search, $options: "i" } },
@@ -72,8 +75,9 @@ const getCourses = async (req, res) => {
 exports.getCourses = getCourses;
 const createCourse = async (req, res) => {
     try {
-        const { title, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, whatYoullLearn, requirements, skills } = req.body;
+        const { title, category, provider, instructor, type, level, duration, maxStudents, description, status, certificate, price, originalPrice, discount, discountValidTill, startDate, endDate, mode, link, whatYoullLearn, requirements, skills, isFeatured } = req.body;
         if (!title || !provider || !instructor || !type || !level || !duration || !maxStudents || price === undefined) {
+            console.log("Create course missing fields:", { title, provider, instructor, type, level, duration, maxStudents, price });
             res.status(400).json({ success: false, message: "Required fields missing" });
             return;
         }
@@ -98,7 +102,7 @@ const createCourse = async (req, res) => {
             return [];
         };
         const course = await Course_1.default.create({
-            title, provider, instructor, type, level, duration,
+            title, category: category || "General", provider, instructor, type, level, duration,
             maxStudents: Number(maxStudents),
             description: description || "",
             status: status || "Active",
@@ -107,15 +111,35 @@ const createCourse = async (req, res) => {
             price: Number(price),
             originalPrice: originalPrice ? Number(originalPrice) : 0,
             discount: discount ? Number(discount) : 0,
+            discountValidTill: discountValidTill ? new Date(discountValidTill) : undefined,
+            startDate: startDate ? new Date(startDate) : undefined,
+            endDate: endDate ? new Date(endDate) : undefined,
+            mode: mode || "Online",
+            link: link || "",
             whatYoullLearn: parseArray(whatYoullLearn),
             requirements: parseArray(requirements),
             skills: parseArray(skills),
+            isFeatured: !!isFeatured,
         });
         res.status(201).json({ success: true, message: "Course created successfully", course: serialize(course.toObject()) });
+        // Fire-and-forget: enqueue announcement email to all users (processed in background, non-blocking)
+        (0, courseAnnouncementQueue_1.enqueueCourseAnnouncement)({
+            courseId: course._id.toString(),
+            title: course.title,
+            duration: course.duration,
+            category: course.category,
+            type: course.type,
+            discount: course.discount,
+            discountValidTill: course.discountValidTill?.toISOString(),
+            startDate: course.startDate?.toISOString(),
+            endDate: course.endDate?.toISOString(),
+        }).catch((err) => {
+            console.error("[CourseAnnouncement] Failed to enqueue email job:", err.message);
+        });
     }
     catch (error) {
         console.error("Create course error:", error);
-        res.status(500).json({ success: false, message: "Failed to create course" });
+        res.status(500).json({ success: false, message: "Failed to create course", error: error?.message || String(error) });
     }
 };
 exports.createCourse = createCourse;

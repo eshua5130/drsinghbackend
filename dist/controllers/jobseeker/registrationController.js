@@ -61,7 +61,7 @@ const sendMobileOtp = async (req, res) => {
         const localOtp = Math.floor(100000 + Math.random() * 900000).toString();
         const expiry = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes
         try {
-            await (0, msg91_1.sendOtpViaMSG91)(mobile);
+            await (0, msg91_1.sendOtpViaMSG91)(mobile, localOtp);
         }
         catch (err) {
             console.warn(`[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`);
@@ -72,7 +72,7 @@ const sendMobileOtp = async (req, res) => {
         profile.phoneOtpExpiry = expiry;
         profile.isPhoneVerified = false;
         await profile.save();
-        res.json({ success: true, message: "OTP sent successfully", otp: localOtp });
+        res.json({ success: true, message: "OTP sent successfully" });
     }
     catch (err) {
         console.error("sendMobileOtp error:", err);
@@ -157,7 +157,7 @@ const sendEmailOtp = async (req, res) => {
         }
         // Print to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
         console.log(`[EMAIL OTP] Email OTP for user ${req.user.id} (${email}): ${otp}`);
-        res.json({ success: true, message: "OTP sent successfully", otp });
+        res.json({ success: true, message: "OTP sent successfully" });
     }
     catch (err) {
         console.error("sendEmailOtp error:", err);

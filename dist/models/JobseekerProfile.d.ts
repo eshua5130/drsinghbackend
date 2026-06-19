@@ -7,6 +7,7 @@ interface EduLevel {
 }
 interface OptionalEdu {
     name: string;
+    specialization?: string;
     instituteName: string;
     yearOfCompletion: string;
     certificateUrl?: string;
@@ -18,7 +19,7 @@ interface WorkExperience {
     startDate: string;
     endDate: string;
     isCurrent: boolean;
-    description: string;
+    description: string[];
 }
 export interface IJobseekerProfile extends Document {
     user: mongoose.Types.ObjectId;

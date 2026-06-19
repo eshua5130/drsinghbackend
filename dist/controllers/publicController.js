@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getPublicCertificate = exports.getPublicLeadership = exports.getPublicTestimonials = exports.getPublicFAQs = exports.submitContactInquiry = exports.getPublicCourseById = exports.getPublicCourses = exports.getPublicJobById = exports.getPublicJobs = void 0;
+exports.getPaymentInfo = exports.getPublicBlogBySlug = exports.getPublicBlogs = exports.getPublicCertificate = exports.getPublicLeadership = exports.getPublicTestimonials = exports.getPublicFAQs = exports.submitContactInquiry = exports.getPublicCourseById = exports.getPublicCourses = exports.getPublicJobById = exports.getPublicJobs = void 0;
 const Job_1 = __importDefault(require("../models/Job"));
 const Course_1 = __importDefault(require("../models/Course"));
 const ContactInquiry_1 = __importDefault(require("../models/ContactInquiry"));
@@ -11,6 +11,7 @@ const FAQ_1 = __importDefault(require("../models/FAQ"));
 const Testimonial_1 = __importDefault(require("../models/Testimonial"));
 const Leadership_1 = __importDefault(require("../models/Leadership"));
 const Certificate_1 = __importDefault(require("../models/Certificate"));
+const Blog_1 = __importDefault(require("../models/Blog"));
 // Seed default jobs if database is empty
 const seedDefaultJobs = async () => { };
 // Seed default courses if database is empty
@@ -18,13 +19,16 @@ const seedDefaultCourses = async () => { };
 // ─── GET /api/public/jobs ──────────────────────────────────────────────────────
 const getPublicJobs = async (req, res) => {
     try {
-        const { search, category, jobType, page = "1", limit = "12" } = req.query;
+        const { search, category, jobType, isFeatured, page = "1", limit = "12" } = req.query;
         const filter = { status: "Active" };
         if (category) {
             filter.category = category;
         }
         if (jobType) {
             filter.jobType = jobType;
+        }
+        if (isFeatured === "true") {
+            filter.isFeatured = true;
         }
         if (search) {
             filter.$or = [
@@ -73,13 +77,16 @@ exports.getPublicJobById = getPublicJobById;
 // ─── GET /api/public/courses ───────────────────────────────────────────────────
 const getPublicCourses = async (req, res) => {
     try {
-        const { search, type, level, page = "1", limit = "12" } = req.query;
+        const { search, type, level, isFeatured, page = "1", limit = "12" } = req.query;
         const filter = { status: "Active" };
         if (type) {
             filter.type = type;
         }
         if (level) {
             filter.level = level;
+        }
+        if (isFeatured === "true") {
+            filter.isFeatured = true;
         }
         if (search) {
             filter.$or = [
@@ -262,4 +269,47 @@ const getPublicCertificate = async (req, res) => {
     }
 };
 exports.getPublicCertificate = getPublicCertificate;
+// ─── GET /api/public/blogs ─────────────────────────────────────────────────────
+const getPublicBlogs = async (req, res) => {
+    try {
+        const blogs = await Blog_1.default.find({ status: "Published" }).sort({ createdAt: -1 }).lean();
+        res.status(200).json({ success: true, blogs });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to fetch public blogs" });
+    }
+};
+exports.getPublicBlogs = getPublicBlogs;
+// ─── GET /api/public/blogs/:slug ───────────────────────────────────────────────
+const getPublicBlogBySlug = async (req, res) => {
+    try {
+        const { slug } = req.params;
+        const blog = await Blog_1.default.findOne({ slug, status: "Published" }).lean();
+        if (!blog) {
+            res.status(404).json({ success: false, message: "Blog not found" });
+            return;
+        }
+        res.status(200).json({ success: true, blog });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: "Failed to fetch blog details" });
+    }
+};
+exports.getPublicBlogBySlug = getPublicBlogBySlug;
+// ─── GET /api/public/payment-info ──────────────────────────────────────────────
+const getPaymentInfo = async (req, res) => {
+    try {
+        const upiId = process.env.UPI_ID || "";
+        const upiName = process.env.UPI_NAME || "";
+        res.status(200).json({
+            success: true,
+            upiId,
+            upiName
+        });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: "Failed to fetch payment info" });
+    }
+};
+exports.getPaymentInfo = getPaymentInfo;
 //# sourceMappingURL=publicController.js.map

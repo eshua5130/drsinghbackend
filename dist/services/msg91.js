@@ -14,6 +14,8 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.sendOtpViaMSG91 = sendOtpViaMSG91;
 exports.verifyOtpViaMSG91 = verifyOtpViaMSG91;
 exports.sendEmailOtpViaMSG91 = sendEmailOtpViaMSG91;
+exports.sendCourseAnnouncementBatch = sendCourseAnnouncementBatch;
+exports.sendPaymentSuccessSMS = sendPaymentSuccessSMS;
 const MSG91_BASE = "https://control.msg91.com/api/v5/otp";
 /**
  * Send an OTP SMS to the given Indian mobile number via MSG91.
@@ -21,7 +23,7 @@ const MSG91_BASE = "https://control.msg91.com/api/v5/otp";
  * @param mobile  10-digit Indian mobile number (without country code)
  * @returns       true on success, throws on failure
  */
-async function sendOtpViaMSG91(mobile) {
+async function sendOtpViaMSG91(mobile, customOtp) {
     const authKey = process.env.MSG91_AUTH_KEY;
     const templateId = process.env.MSG91_TEMPLATE_ID;
     if (!authKey || !templateId) {
@@ -29,7 +31,10 @@ async function sendOtpViaMSG91(mobile) {
     }
     // MSG91 requires the number in international format without +
     const mobileWithCC = `91${mobile.trim()}`;
-    const url = `${MSG91_BASE}?template_id=${templateId}&mobile=${mobileWithCC}&authkey=${authKey}`;
+    let url = `${MSG91_BASE}?template_id=${templateId}&mobile=${mobileWithCC}&authkey=${authKey}&otp_length=6`;
+    if (customOtp) {
+        url += `&otp=${customOtp}`;
+    }
     const response = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -80,10 +85,13 @@ async function verifyOtpViaMSG91(mobile, otp) {
  */
 async function sendEmailOtpViaMSG91(email, otp) {
     const authKey = process.env.MSG91_AUTH_KEY;
-    const templateId = process.env.MSG91_TEMPLATE_ID;
+    const templateId = process.env.MSG91_EMAIL_TEMPLATE_ID || "template_12_06_2026_10_06_4";
     if (!authKey) {
         throw new Error("MSG91 is not configured. Set MSG91_AUTH_KEY in your .env file.");
     }
+    const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+    const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+    const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
     const url = "https://control.msg91.com/api/v5/email/send";
     const body = {
         recipients: [
@@ -92,7 +100,8 @@ async function sendEmailOtpViaMSG91(email, otp) {
                 variables: { otp }
             }
         ],
-        from: { name: "SDTech Support", email: "support@sdtech.com" },
+        from: { name: fromName, email: fromEmail },
+        domain: domain,
         template_id: templateId
     };
     const response = await fetch(url, {
@@ -106,6 +115,87 @@ async function sendEmailOtpViaMSG91(email, otp) {
     const data = await response.json();
     if (data.type !== "success") {
         throw new Error(`MSG91 send email OTP failed: ${data.message}`);
+    }
+}
+/**
+ * Send a course/workshop announcement email to a batch of recipients via MSG91.
+ * All recipients receive the same template variables (no per-user personalisation needed).
+ * Keep batch size ≤ 100 to stay within MSG91 limits.
+ */
+async function sendCourseAnnouncementBatch(emails, vars, templateId) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    if (!authKey || !templateId) {
+        throw new Error("MSG91 course email not configured. Set MSG91_AUTH_KEY and template ID in .env");
+    }
+    const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+    const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+    const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
+    const body = {
+        recipients: emails.map((email) => ({
+            to: [{ email }],
+            variables: vars,
+        })),
+        from: { name: fromName, email: fromEmail },
+        domain,
+        template_id: templateId,
+    };
+    const response = await fetch("https://control.msg91.com/api/v5/email/send", {
+        method: "POST",
+        headers: {
+            authkey: authKey,
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+    });
+    const data = (await response.json());
+    if (data.type === "error") {
+        throw new Error(`MSG91 course announcement batch failed: ${data.message}`);
+    }
+}
+/**
+ * Send a payment confirmation SMS to the user upon admin approval.
+ * MSG91 SMS DLT templates require a template ID from your MSG91 dashboard.
+ */
+async function sendPaymentSuccessSMS(mobile, templateType, variables) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = templateType === "registration"
+        ? process.env.MSG91_SMS_PAYMENT_REG_TEMPLATE
+        : process.env.MSG91_SMS_PAYMENT_COURSE_TEMPLATE;
+    if (!authKey || !templateId) {
+        console.warn(`[MSG91] Payment SMS not configured for ${templateType}. Please add MSG91_SMS_PAYMENT_REG_TEMPLATE and MSG91_SMS_PAYMENT_COURSE_TEMPLATE in .env`);
+        return;
+    }
+    const mobileWithCC = `91${mobile.trim()}`;
+    const url = "https://control.msg91.com/api/v5/flow/";
+    const body = {
+        template_id: templateId,
+        short_url: "0",
+        recipients: [
+            {
+                mobiles: mobileWithCC,
+                ...variables
+            }
+        ]
+    };
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                authkey: authKey,
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(body)
+        });
+        const data = await response.json();
+        if (data.type === "error" || data.hasError) {
+            console.warn(`[MSG91] send payment SMS failed: ${data.message || JSON.stringify(data)}`);
+        }
+        else {
+            console.log(`[SMS] Sent ${templateType} payment confirmation to ${mobile}`);
+        }
+    }
+    catch (err) {
+        console.warn(`[MSG91] send payment SMS error: ${err.message}`);
     }
 }
 //# sourceMappingURL=msg91.js.map

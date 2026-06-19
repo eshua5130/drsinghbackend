@@ -30,9 +30,11 @@ export const cacheResponse = (durationInSeconds: number = 300) => {
       res.json = (body: any) => {
         // Only cache successful responses
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          redisClient.set(cacheKey, JSON.stringify(body), "EX", durationInSeconds).catch(err => {
-             console.error("Redis Cache Set Error:", err);
-          });
+          redisClient
+            .set(cacheKey, JSON.stringify(body), "EX", durationInSeconds)
+            .catch((err) => {
+              console.error("Redis Cache Set Error:", err);
+            });
         }
         return originalJson(body);
       };

@@ -95,13 +95,41 @@ function candidateExperienceYears(profile) {
 /** Rough education level mapping */
 const EDU_LEVEL = {
     "high school": 1,
+    "10th": 1,
+    "ssc": 1,
     "intermediate": 2,
+    "12th": 2,
+    "hsc": 2,
+    "puc": 2,
     "diploma": 3,
+    "polytechnic": 3,
     "bachelor": 4,
     "graduate": 4,
+    "b.tech": 4,
+    "b.e": 4,
+    "be": 4,
+    "btech": 4,
+    "b.sc": 4,
+    "bsc": 4,
+    "b.com": 4,
+    "bcom": 4,
+    "bba": 4,
+    "b.a": 4,
+    "ba": 4,
+    "b.pharm": 4,
+    "nursing": 4,
+    "gnm": 3,
+    "anm": 3,
+    "mbbs": 5,
     "postgraduate": 5,
     "master": 5,
+    "m.tech": 5,
+    "m.sc": 5,
+    "msc": 5,
+    "mba": 5,
+    "m.com": 5,
     "phd": 6,
+    "doctorate": 6,
 };
 function educationLevel(profile) {
     const edu = profile.educationDetails;
@@ -120,28 +148,37 @@ function educationLevel(profile) {
     return 0;
 }
 function requiredEducationLevel(edu) {
-    if (!edu)
-        return 0;
+    if (!edu || edu.trim() === "")
+        return -1; // -1 means "not specified" (no requirement)
     const s = normalise(edu);
+    // Check for "any" or "fresher" meaning no specific education required
+    if (s.includes("any graduate") || s.includes("any qualification"))
+        return 4; // "Any Graduate" means at least bachelor level
     for (const [key, val] of Object.entries(EDU_LEVEL)) {
         if (s.includes(key))
             return val;
     }
-    return 0;
+    return 0; // recognized field but unknown keyword → treat as no specific req
 }
 // ── Main scorer ────────────────────────────────────────────────────────────────
 function scoreCandidate(job, profile) {
     // Normalize candidate's raw skills
     const candSkillsRaw = profile.skills ?? [];
     const candSkillsNorm = candSkillsRaw.map(smartNormalize);
+    // Extract work experience descriptions for deeper fuzzy matching
+    const expDescriptions = (profile.workExperience ?? [])
+        .flatMap(exp => Array.isArray(exp.description) ? exp.description : [exp.description])
+        .filter(Boolean)
+        .map(smartNormalize);
+    const allCandTextNorm = [...candSkillsNorm, ...expDescriptions];
     // ── 1. Must-Have / Core Skills Score /30
     const jobCoreSkills = (job.skills ?? []);
     const matchedCore = [];
     const missingCore = [];
     for (const skill of jobCoreSkills) {
         const skillNorm = smartNormalize(skill);
-        // Overlap checks (synonyms, substring matches)
-        const isMatched = candSkillsNorm.some(cs => cs.includes(skillNorm) || skillNorm.includes(cs));
+        // Overlap checks (synonyms, substring matches against skills OR descriptions)
+        const isMatched = allCandTextNorm.some(cs => cs.includes(skillNorm) || skillNorm.includes(cs));
         if (isMatched) {
             matchedCore.push(skill);
         }
@@ -149,9 +186,20 @@ function scoreCandidate(job, profile) {
             missingCore.push(skill);
         }
     }
-    const coreSkillScore = jobCoreSkills.length > 0
-        ? (matchedCore.length / jobCoreSkills.length) * WEIGHTS.coreSkills
-        : WEIGHTS.coreSkills;
+    // When job has no core skills listed:
+    //  - If candidate also has no skills → neutral partial (50%) — both sides are unknown
+    //  - If candidate HAS skills → give full marks (job didn't restrict skills)
+    // When job has skills listed → normal ratio scoring
+    let coreSkillScore;
+    if (jobCoreSkills.length === 0) {
+        coreSkillScore = candSkillsRaw.length > 0
+            ? WEIGHTS.coreSkills // candidate has skills, job doesn't require any → full
+            : WEIGHTS.coreSkills * 0.5; // neither side has skills → neutral 50%
+    }
+    else {
+        // Job has required skills — score purely by how many the candidate matches
+        coreSkillScore = (matchedCore.length / jobCoreSkills.length) * WEIGHTS.coreSkills;
+    }
     // ── 2. Nice-to-Have Skills Score /10
     // niceToHave can be string or string[]
     const jobNiceSkillsRaw = Array.isArray(job.niceToHave)
@@ -161,7 +209,7 @@ function scoreCandidate(job, profile) {
     const missingNice = [];
     for (const skill of jobNiceSkillsRaw) {
         const skillNorm = smartNormalize(skill);
-        const isMatched = candSkillsNorm.some(cs => cs.includes(skillNorm) || skillNorm.includes(cs));
+        const isMatched = allCandTextNorm.some(cs => cs.includes(skillNorm) || skillNorm.includes(cs));
         if (isMatched) {
             matchedNice.push(skill);
         }
@@ -169,9 +217,14 @@ function scoreCandidate(job, profile) {
             missingNice.push(skill);
         }
     }
+    // When job has no nice-to-have skills:
+    //  - candidate with skills → small bonus (25%)
+    //  - candidate without skills → fully neutral (0 extra) — it's not counted against them
     const niceSkillScore = jobNiceSkillsRaw.length > 0
         ? (matchedNice.length / jobNiceSkillsRaw.length) * WEIGHTS.niceSkills
-        : WEIGHTS.niceSkills * 0.5; // Neutral weight if no nice-to-have is specified
+        : candSkillsRaw.length > 0
+            ? WEIGHTS.niceSkills * 0.25 // small bonus for having skills when none required
+            : 0; // no skills + no requirements → no bonus
     // ── 3. Role / Title Relevance Score /15 (LinkedIn / Naukri Style)
     const jobTitleKeywords = extractTitleKeywords(job.title);
     const pastTitles = (profile.workExperience ?? []).map(exp => exp.jobTitle).filter(Boolean);
@@ -186,7 +239,7 @@ function scoreCandidate(job, profile) {
     // Calculate Title Score based on overlapping terms
     let titleScore = 0;
     if (pastTitles.length === 0) {
-        titleScore = WEIGHTS.titleMatch * 0.3; // fresheres get partial marks to avoid penalty
+        titleScore = 0; // Fresher has no past titles to match
     }
     else if (jobTitleKeywords.length === 0) {
         titleScore = WEIGHTS.titleMatch;
@@ -198,7 +251,10 @@ function scoreCandidate(job, profile) {
     }
     const titleFit = pastTitles.length === 0 || maxTitleKeywordMatches > 0;
     // ── 4. Experience Compatibility Score /15
-    const reqYears = parseExperienceYears(job.experience);
+    // Use numeric fields directly; fall back to string parsing for legacy records
+    const reqYears = (job.minExperience !== undefined && job.minExperience !== null)
+        ? job.minExperience
+        : parseExperienceYears(job.experience);
     const candYears = candidateExperienceYears(profile);
     let expScore = 0;
     if (reqYears === 0) {
@@ -217,6 +273,12 @@ function scoreCandidate(job, profile) {
     const isRemote = job.workMode === "Remote";
     const locationMatch = isRemote || preferredLocsNorm.some(l => jobLocNorm.includes(l) || l.includes(jobLocNorm));
     const locationScore = locationMatch ? WEIGHTS.location : 0;
+    // ── 5.5 Salary Match Bonus
+    // If the candidate expected salary matches the job salary exactly, we add a small 5% bonus to the total match score.
+    let salaryBonus = 0;
+    if (job.salary && profile.expectedSalary && job.salary === profile.expectedSalary) {
+        salaryBonus = 5;
+    }
     // ── 6. Category / Department Score /10
     const candCategoriesNorm = (profile.jobCategories ?? []).map(normalise);
     const categoryScore = candCategoriesNorm.includes(normalise(job.category))
@@ -225,9 +287,41 @@ function scoreCandidate(job, profile) {
     // ── 7. Education Match Score /10
     const reqEduLevel = requiredEducationLevel(job.education);
     const candEduLevel = educationLevel(profile);
-    const educationMatch = reqEduLevel === 0 || candEduLevel >= reqEduLevel;
-    const educationScore = educationMatch ? WEIGHTS.education : 0;
-    const totalScore = Math.min(100, Math.round(coreSkillScore + niceSkillScore + titleScore + expScore + locationScore + categoryScore + educationScore));
+    //
+    // reqEduLevel = -1  → job has NO education field at all → give full marks (not relevant)
+    // reqEduLevel =  0  → job has an education field but we didn't recognise the keyword → give partial marks (5/10)
+    // reqEduLevel >= 1  → specific requirement: match only if candidate meets or exceeds it
+    let educationMatch;
+    let educationScore;
+    if (reqEduLevel === -1) {
+        // No education requirement specified → everyone gets full marks
+        educationMatch = true;
+        educationScore = WEIGHTS.education;
+    }
+    else if (reqEduLevel === 0) {
+        // Requirement field exists but unrecognised keyword → neutral partial score
+        educationMatch = true;
+        educationScore = WEIGHTS.education * 0.5;
+    }
+    else {
+        // Specific requirement: candidate must meet or exceed it
+        educationMatch = candEduLevel >= reqEduLevel;
+        educationScore = educationMatch ? WEIGHTS.education : 0;
+    }
+    // ── 5.6 Responsibilities & Requirements Match Bonus
+    // Extract keywords from job requirements/responsibilities and match against candidate experience text
+    const jobReqResText = [...(job.responsibilities || []), ...(job.requirements || [])].join(" ");
+    const jobReqResKeywords = extractTitleKeywords(jobReqResText);
+    const candExpText = (profile.workExperience ?? [])
+        .flatMap(exp => Array.isArray(exp.description) ? exp.description : [exp.description])
+        .filter(Boolean)
+        .join(" ");
+    const candExpKeywords = extractTitleKeywords(candExpText);
+    // Overlap keywords
+    const matchedRespKeywords = jobReqResKeywords.filter(k => candExpKeywords.includes(k));
+    // 2% bonus per matched keyword, capped at 10% total boost
+    const respBonus = Math.min(10, matchedRespKeywords.length * 2);
+    const totalScore = Math.min(100, Math.round(coreSkillScore + niceSkillScore + titleScore + expScore + locationScore + categoryScore + educationScore + salaryBonus + respBonus));
     return {
         userId: profile.user._id?.toString() ?? "",
         profileId: profile._id?.toString() ?? "",
@@ -254,6 +348,8 @@ function scoreCandidate(job, profile) {
         locationScore: Math.round(locationScore),
         categoryScore: Math.round(categoryScore),
         educationScore: Math.round(educationScore),
+        respBonus: Math.round(respBonus),
+        salaryBonus: Math.round(salaryBonus),
     };
 }
 /**
@@ -263,7 +359,7 @@ function scoreCandidate(job, profile) {
 async function matchCandidatesForJob(job, minScore = 50) {
     const JobseekerProfile = (await Promise.resolve().then(() => __importStar(require("../models/JobseekerProfile")))).default;
     const User = (await Promise.resolve().then(() => __importStar(require("../models/User")))).default;
-    const profiles = await JobseekerProfile.find({ registrationCompleted: true }).lean();
+    const profiles = await JobseekerProfile.find({}).lean();
     const results = [];
     for (const profile of profiles) {
         // Fetch user to get email + name

@@ -18,6 +18,8 @@ export interface IJob extends Document {
     benefits?: string[];
     workMode?: WorkMode;
     employmentLevel?: string;
+    minExperience?: number;
+    maxExperience?: number;
     experience?: string;
     education?: string;
     status: JobStatus;
@@ -26,9 +28,11 @@ export interface IJob extends Document {
     postedBy?: mongoose.Types.ObjectId;
     organization?: mongoose.Types.ObjectId;
     isDirectPost: boolean;
+    isFeatured: boolean;
     createdAt: Date;
     updatedAt: Date;
 }
+export declare function formatExperience(min: number, max: number): string;
 declare const _default: mongoose.Model<IJob, {}, {}, {}, mongoose.Document<unknown, {}, IJob, {}, {}> & IJob & Required<{
     _id: mongoose.Types.ObjectId;
 }> & {

@@ -2,8 +2,10 @@ import mongoose, { Document } from "mongoose";
 export type CourseType = "Course" | "Workshop";
 export type CourseLevel = "Beginner" | "Intermediate" | "Advanced";
 export type CourseStatus = "Active" | "Closed" | "Draft";
+export type CourseMode = "Online" | "Offline";
 export interface ICourse extends Document {
     title: string;
+    category: string;
     description: string;
     provider: string;
     instructor: string;
@@ -19,9 +21,15 @@ export interface ICourse extends Document {
     price: number;
     originalPrice: number;
     discount: number;
+    discountValidTill?: Date;
+    startDate?: Date;
+    endDate?: Date;
+    mode?: CourseMode;
+    link?: string;
     whatYoullLearn: string[];
     requirements: string[];
     skills: string[];
+    isFeatured: boolean;
     createdAt: Date;
     updatedAt: Date;
 }

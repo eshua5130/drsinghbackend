@@ -36,6 +36,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importStar(require("mongoose"));
 const courseSchema = new mongoose_1.Schema({
     title: { type: String, required: true, trim: true },
+    category: { type: String, default: "General", trim: true },
     description: { type: String, default: "" },
     provider: { type: String, required: true, trim: true },
     instructor: { type: String, required: true, trim: true },
@@ -51,9 +52,15 @@ const courseSchema = new mongoose_1.Schema({
     price: { type: Number, required: true, min: 0 },
     originalPrice: { type: Number, default: 0, min: 0 },
     discount: { type: Number, default: 0, min: 0, max: 100 },
+    discountValidTill: { type: Date },
+    startDate: { type: Date },
+    endDate: { type: Date },
+    mode: { type: String, enum: ["Online", "Offline"], default: "Online" },
+    link: { type: String, default: "" },
     whatYoullLearn: { type: [String], default: [] },
     requirements: { type: [String], default: [] },
     skills: { type: [String], default: [] },
+    isFeatured: { type: Boolean, default: false },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Course", courseSchema);
 //# sourceMappingURL=Course.js.map

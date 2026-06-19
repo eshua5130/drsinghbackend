@@ -33,6 +33,7 @@ var __importStar = (this && this.__importStar) || (function () {
     };
 })();
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.formatExperience = formatExperience;
 const mongoose_1 = __importStar(require("mongoose"));
 const jobSchema = new mongoose_1.Schema({
     title: { type: String, required: true, trim: true },
@@ -54,6 +55,8 @@ const jobSchema = new mongoose_1.Schema({
     benefits: [{ type: String }],
     workMode: { type: String, enum: ["On-site", "Remote", "Hybrid"] },
     employmentLevel: { type: String },
+    minExperience: { type: Number, default: 0 },
+    maxExperience: { type: Number, default: 0 },
     experience: { type: String },
     education: { type: String },
     status: {
@@ -66,6 +69,20 @@ const jobSchema = new mongoose_1.Schema({
     postedBy: { type: mongoose_1.Schema.Types.ObjectId, ref: "User" },
     organization: { type: mongoose_1.Schema.Types.ObjectId, ref: "AgencyProfile" },
     isDirectPost: { type: Boolean, default: false },
+    isFeatured: { type: Boolean, default: false },
 }, { timestamps: true });
+function formatExperience(min, max) {
+    if (min === 0 && max === 0)
+        return "Fresher";
+    if (min === max)
+        return `${min} ${min === 1 ? "Year" : "Years"}`;
+    return `${min}-${max} Years`;
+}
+jobSchema.pre("save", function (next) {
+    if (this.minExperience !== undefined && this.maxExperience !== undefined) {
+        this.experience = formatExperience(this.minExperience, this.maxExperience);
+    }
+    next();
+});
 exports.default = mongoose_1.default.model("Job", jobSchema);
 //# sourceMappingURL=Job.js.map

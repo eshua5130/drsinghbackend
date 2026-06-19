@@ -121,7 +121,7 @@ export function startCourseAnnouncementWorker(): Worker<CourseAnnouncementJobDat
   const worker = new Worker<CourseAnnouncementJobData>(
     "course-announcement",
     processCourseAnnouncementJob,
-    { connection, concurrency: 1 }
+    { connection: connection as any, concurrency: 1 }
   );
 
   worker.on("completed", (job, result) => {

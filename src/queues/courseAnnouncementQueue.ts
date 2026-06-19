@@ -1,4 +1,5 @@
 import { Queue } from "bullmq";
+import Redis from "ioredis";
 
 export interface CourseAnnouncementJobData {
   courseId: string;
@@ -12,16 +13,14 @@ export interface CourseAnnouncementJobData {
   endDate?: string;           // workshops only
 }
 
-import IORedis from "ioredis";
-
 function redisConnection() {
   const uri = process.env.REDIS_URI || "redis://127.0.0.1:6379";
-  return new IORedis(uri, { maxRetriesPerRequest: null });
+  return new Redis(uri, { maxRetriesPerRequest: null });
 }
 
 export const courseAnnouncementQueue = new Queue<CourseAnnouncementJobData>(
   "course-announcement",
-  { connection: redisConnection() }
+  { connection: redisConnection() as any }
 );
 
 export async function enqueueCourseAnnouncement(data: CourseAnnouncementJobData): Promise<void> {
