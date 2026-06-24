@@ -12,6 +12,8 @@ export interface IJob extends Document {
   jobType: JobType;
   category: string;
   department?: string;
+  placementLocation: string;
+  country: string;
   description: string;
   requirements: string[];
   responsibilities?: string[];
@@ -48,6 +50,12 @@ const jobSchema = new Schema<IJob>(
     },
     category: { type: String, required: true, trim: true },
     department: { type: String, trim: true },
+    placementLocation: { 
+      type: String, 
+      enum: ["Institution", "Site", "Workingplace", "Clinic", "Home", "Medical"],
+      required: true
+    },
+    country: { type: String, required: true, trim: true },
     description: { type: String, required: true },
     requirements: [{ type: String, required: true }],
     responsibilities: [{ type: String }],

@@ -40,7 +40,8 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
       companyName, industry, size, foundedYear, website, email, phone,
       address, city, state, pincode, description, missionStatement,
       visionStatement, gstNumber, panNumber,
-      isPhoneVerified, isEmailVerified
+      isPhoneVerified, isEmailVerified,
+      medicalType, medicalGovtType, medicalPrivateType
     } = req.body;
 
     if (!companyName) {
@@ -123,12 +124,16 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
         gstNumber,
         panNumber,
         isPhoneVerified: !!isPhoneVerified,
+        medicalType,
+        medicalGovtType,
+        medicalPrivateType,
       });
     } else {
       Object.assign(profile, {
         companyName, industry, size, foundedYear, website, email, phone,
         address, city, state, pincode, description, missionStatement,
         visionStatement, gstNumber, panNumber,
+        medicalType, medicalGovtType, medicalPrivateType,
         ...(isPhoneVerified !== undefined && { isPhoneVerified: !!isPhoneVerified }),
       });
     }
@@ -285,10 +290,10 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
     const {
       title, location, salary, jobType, category, department, description, requirements,
       responsibilities, niceToHave, skills, benefits, workMode, employmentLevel,
-      minExperience, maxExperience, education, status,
+      minExperience, maxExperience, education, status, country, placementLocation
     } = req.body;
 
-    if (!title || !location || !jobType || !category || !description || !requirements) {
+    if (!title || !location || !jobType || !category || !description || !requirements || !country || !placementLocation) {
       res.status(400).json({ success: false, message: "Required fields missing" });
       return;
     }
@@ -306,6 +311,8 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
       title,
       company: profile.companyName,
       location,
+      country,
+      placementLocation,
       salary: salary || "",
       jobType,
       category,

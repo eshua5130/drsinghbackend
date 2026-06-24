@@ -61,6 +61,10 @@ app.use("/api/jobseeker", jobseekerRoutes);
 app.use("/api/student",   studentRoutes);
 app.use("/api/internships", internshipRoutes);
 app.use("/api/categories", categoryRoutes);
+import paymentRoutes from "./routes/paymentRoutes";
+import publicRoutes from "./routes/publicRoutes";
+
+app.use("/api/payments", paymentRoutes);
 app.use("/api/public", publicRoutes);
 
 

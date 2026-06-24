@@ -457,6 +457,12 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         filter.status = "pending";
       } else if (status === "Failed") {
         filter.status = "failed";
+      } else if (status === "Refunded") {
+        filter.status = "refunded";
+      } else if (status === "Refund Requested") {
+        filter.refundStatus = "requested";
+      } else if (status === "Refund Rejected") {
+        filter.refundStatus = "rejected";
       }
     }
 
@@ -492,7 +498,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
 
     const rawPayments = await Payment.find(filter)
       .populate("user", "name email userType")
-      .populate("courseId", "title price")
+      .populate("courseId", "title price type")
       .populate("internshipId", "title fee")
       .sort("-createdAt")
       .skip(skip)
@@ -500,6 +506,8 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       .lean();
 
     const formattedPayments = rawPayments.map((p: any) => {
+      let typeOutput = p.type === "course" ? "Course" : (p.type === "internship" ? "Internship" : "Assessment");
+      
       let item = "Jobseeker Registration Fee";
       if (p.user?.userType === "student") {
         item = "Student Registration Fee";
@@ -508,6 +516,9 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       if (p.type === "course" && p.courseId) {
         item = p.courseId.title;
         coursePrice = p.courseId.price ?? 0;
+        if (p.courseId.type === "Workshop") {
+          typeOutput = "Workshop";
+        }
       } else if (p.type === "internship" && p.internshipId) {
         item = p.internshipId.title;
         coursePrice = p.internshipId.fee ?? 0;
@@ -516,9 +527,10 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       const name = p.user?.name || "Unknown User";
       const initials = name.split(" ").map((n: string) => n[0]).join("").toUpperCase();
 
-      let statusStr: "Completed" | "Pending" | "Failed" = "Pending";
+      let statusStr: "Completed" | "Pending" | "Failed" | "Refunded" = "Pending";
       if (p.status === "verified") statusStr = "Completed";
       if (p.status === "failed") statusStr = "Failed";
+      if (p.status === "refunded") statusStr = "Refunded";
 
       const formattedDate = new Date(p.createdAt).toLocaleDateString("en-US", {
         month: "short",
@@ -535,7 +547,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
           email: p.user?.email || "",
           avatar: initials
         },
-        type: p.type === "course" ? ("Course" as const) : (p.type === "internship" ? ("Internship" as const) : ("Assessment" as const)),
+        type: typeOutput,
         item,
         amount: p.amount,
         coursePrice,
@@ -543,15 +555,20 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         date: formattedDate,
         status: statusStr,
         billingDetails: p.billingDetails || null,
+        refundStatus: p.refundStatus || "none",
+        refundRequestReason: p.refundRequestReason || "",
+        refundRejectReason: p.refundRejectReason || "",
+        refundAccountDetails: p.refundAccountDetails || "",
       };
     });
 
     // Compute Stats
-    const [allPayments, totalPending, totalFailed, totalCompleted] = await Promise.all([
+    const [allPayments, totalPending, totalFailed, totalCompleted, totalRefunded] = await Promise.all([
       Payment.find({ status: "verified" }).lean(),
       Payment.countDocuments({ status: "pending" }),
       Payment.countDocuments({ status: "failed" }),
       Payment.countDocuments({ status: "verified" }),
+      Payment.countDocuments({ status: "refunded" }),
     ]);
 
     let totalRevenue = 0;
@@ -606,6 +623,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       { label: "Completed", count: totalCompleted, icon: "CheckCircle2", color: "text-emerald-600", bg: "bg-emerald-50" },
       { label: "Pending", count: totalPending, icon: "Clock", color: "text-amber-500", bg: "bg-amber-50" },
       { label: "Failed", count: totalFailed, icon: "XCircle", color: "text-red-500", bg: "bg-red-50" },
+      { label: "Refunded", count: totalRefunded, icon: "AlertTriangle", color: "text-orange-500", bg: "bg-orange-50" },
     ];
 
     res.status(200).json({
@@ -926,5 +944,96 @@ export const updateAdminProfile = async (req: AuthRequest, res: Response): Promi
   } catch (error: any) {
     console.error("updateAdminProfile error:", error);
     res.status(500).json({ success: false, message: "Server error" });
+  }
+};
+
+// ======================= REFUND PAYMENT =======================
+export const refundPayment = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { refundUtrNumber, refundReason } = req.body;
+
+    if (!refundUtrNumber) {
+      res.status(400).json({ success: false, message: "Refund UTR Number is required" });
+      return;
+    }
+
+    const Payment = require("../models/Payment").default;
+    const payment = await Payment.findById(id);
+    if (!payment) {
+      res.status(404).json({ success: false, message: "Payment not found" });
+      return;
+    }
+
+    if (payment.status !== "verified") {
+      res.status(400).json({ success: false, message: "Only verified payments can be refunded" });
+      return;
+    }
+
+    payment.status = "refunded";
+    payment.refundStatus = "none";
+    payment.refundUtrNumber = refundUtrNumber;
+    payment.refundReason = refundReason || "No reason provided";
+    payment.refundDate = new Date();
+    await payment.save();
+
+    // Send SMS & Email if user exists
+    if (payment.user) {
+      const User = require("../models/User").default;
+      const user = await User.findById(payment.user);
+      if (user) {
+        const { sendPaymentRefundSMS, sendPaymentRefundEmail } = require("../services/msg91");
+        
+        const variables = {
+          name: user.name || "User",
+          amount: payment.amount,
+          utr: refundUtrNumber
+        };
+
+        if (user.phone) {
+          await sendPaymentRefundSMS(user.phone, variables);
+        }
+        if (user.email) {
+          await sendPaymentRefundEmail(user.email, variables);
+        }
+      }
+    }
+
+    res.status(200).json({ success: true, message: "Payment refunded successfully" });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to refund payment" });
+  }
+};
+
+// ======================= REJECT REFUND =======================
+export const rejectRefund = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const { rejectReason } = req.body;
+
+    if (!rejectReason) {
+      res.status(400).json({ success: false, message: "Rejection reason is required" });
+      return;
+    }
+
+    const Payment = require("../models/Payment").default;
+    const payment = await Payment.findById(id);
+    if (!payment) {
+      res.status(404).json({ success: false, message: "Payment not found" });
+      return;
+    }
+
+    if (payment.refundStatus !== "requested") {
+      res.status(400).json({ success: false, message: "No refund requested for this payment" });
+      return;
+    }
+
+    payment.refundStatus = "rejected";
+    payment.refundRejectReason = rejectReason;
+    await payment.save();
+
+    res.status(200).json({ success: true, message: "Refund request rejected successfully", payment });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to reject refund" });
   }
 };

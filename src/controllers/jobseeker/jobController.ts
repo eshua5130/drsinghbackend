@@ -88,7 +88,7 @@ export const getJobseekerJobById = async (
     }
 
     const job = await Job.findById(req.params.id)
-      .select(AGENCY_HIDDEN)
+      .populate("organization", "medicalType medicalGovtType medicalPrivateType")
       .lean();
 
     if (!job) {
@@ -129,9 +129,17 @@ export const getJobseekerJobById = async (
       locationScore_pct: score.locationScore,
     };
 
+    const sanitized = sanitiseJob(job as unknown as Record<string, unknown>);
+    if (job.organization) {
+      const org = job.organization as any;
+      if (org.medicalType) sanitized.medicalType = org.medicalType;
+      if (org.medicalGovtType) sanitized.medicalGovtType = org.medicalGovtType;
+      if (org.medicalPrivateType) sanitized.medicalPrivateType = org.medicalPrivateType;
+    }
+
     res.json({
       success: true,
-      job: sanitiseJob(job as unknown as Record<string, unknown>),
+      job: sanitized,
       match,
       hasApplied,
     });

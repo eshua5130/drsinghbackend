@@ -13,7 +13,7 @@ import {
   updateRole,
   deleteRole,
 } from "../controllers/roleController";
-import { getAdminStats, getReportsAnalytics, getPayments, updatePaymentStatus, getAdminDashboard, updateAdminProfile } from "../controllers/adminController";
+import { getAdminStats, getReportsAnalytics, getPayments, updatePaymentStatus, refundPayment, rejectRefund, getAdminDashboard, updateAdminProfile } from "../controllers/adminController";
 import { protect, requireRole, requirePermission } from "../middleware/auth";
 
 const router = Router();
@@ -34,6 +34,8 @@ router.get("/reports-analytics", requirePermission("Reports & Analytics"), getRe
 // Payment Management — requires Payment Management permission
 router.get("/payments", requirePermission("Payment Management"), getPayments);
 router.patch("/payments/:id/status", requirePermission("Payment Management"), updatePaymentStatus);
+router.patch("/payments/:id/refund", requirePermission("Payment Management"), refundPayment);
+router.patch("/payments/:id/refund/reject", requirePermission("Payment Management"), rejectRefund);
 
 // Role management — requires System Settings permission
 router.get("/roles", requirePermission("System Settings"), getRoles);
