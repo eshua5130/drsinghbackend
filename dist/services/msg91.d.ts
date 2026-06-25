@@ -45,4 +45,20 @@ export declare function sendPaymentSuccessSMS(mobile: string, templateType: "reg
     amount: number | string;
     number: string;
 }): Promise<void>;
+/**
+ * Send a payment refund SMS to the user upon admin refund.
+ */
+export declare function sendPaymentRefundSMS(mobile: string, variables: {
+    name: string;
+    amount: number | string;
+    utr: string;
+}): Promise<void>;
+/**
+ * Send a payment refund email to the user upon admin refund.
+ */
+export declare function sendPaymentRefundEmail(email: string, variables: {
+    name: string;
+    amount: number | string;
+    utr: string;
+}): Promise<void>;
 //# sourceMappingURL=msg91.d.ts.map

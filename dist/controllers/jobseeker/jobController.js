@@ -73,7 +73,7 @@ const getJobseekerJobById = async (req, res) => {
             return;
         }
         const job = await Job_1.default.findById(req.params.id)
-            .select(AGENCY_HIDDEN)
+            .populate("organization", "medicalType medicalGovtType medicalPrivateType")
             .lean();
         if (!job) {
             res.status(404).json({ success: false, message: "Job not found" });
@@ -106,9 +106,19 @@ const getJobseekerJobById = async (req, res) => {
             requiredYears: score.requiredYears,
             locationScore_pct: score.locationScore,
         };
+        const sanitized = sanitiseJob(job);
+        if (job.organization) {
+            const org = job.organization;
+            if (org.medicalType)
+                sanitized.medicalType = org.medicalType;
+            if (org.medicalGovtType)
+                sanitized.medicalGovtType = org.medicalGovtType;
+            if (org.medicalPrivateType)
+                sanitized.medicalPrivateType = org.medicalPrivateType;
+        }
         res.json({
             success: true,
-            job: sanitiseJob(job),
+            job: sanitized,
             match,
             hasApplied,
         });

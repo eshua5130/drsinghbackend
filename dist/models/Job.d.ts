@@ -10,6 +10,8 @@ export interface IJob extends Document {
     jobType: JobType;
     category: string;
     department?: string;
+    placementLocation: string;
+    country: string;
     description: string;
     requirements: string[];
     responsibilities?: string[];

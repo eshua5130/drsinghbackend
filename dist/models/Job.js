@@ -47,6 +47,12 @@ const jobSchema = new mongoose_1.Schema({
     },
     category: { type: String, required: true, trim: true },
     department: { type: String, trim: true },
+    placementLocation: {
+        type: String,
+        enum: ["Institution", "Site", "Workingplace", "Clinic", "Home", "Medical"],
+        required: true
+    },
+    country: { type: String, required: true, trim: true },
     description: { type: String, required: true },
     requirements: [{ type: String, required: true }],
     responsibilities: [{ type: String }],

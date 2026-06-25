@@ -1,5 +1,5 @@
 import mongoose, { Document } from "mongoose";
-export type PaymentStatus = "pending" | "verified" | "failed";
+export type PaymentStatus = "pending" | "verified" | "failed" | "refunded";
 export type PaymentType = "registration" | "course" | "internship";
 export interface IPayment extends Document {
     user: mongoose.Types.ObjectId;
@@ -10,7 +10,19 @@ export interface IPayment extends Document {
     type: PaymentType;
     courseId?: mongoose.Types.ObjectId;
     internshipId?: mongoose.Types.ObjectId;
-    billingDetails?: any;
+    billingDetails?: {
+        name: string;
+        email: string;
+        phone: string;
+        address: string;
+    };
+    refundStatus?: "none" | "requested" | "rejected";
+    refundRequestReason?: string;
+    refundRejectReason?: string;
+    refundAccountDetails?: string;
+    refundUtrNumber?: string;
+    refundReason?: string;
+    refundDate?: Date;
     createdAt: Date;
     updatedAt: Date;
 }

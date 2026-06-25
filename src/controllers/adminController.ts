@@ -977,6 +977,37 @@ export const refundPayment = async (req: Request, res: Response): Promise<void> 
     payment.refundDate = new Date();
     await payment.save();
 
+    // Revoke course access
+    if (payment.type === "course" && payment.courseId && payment.user) {
+      const Enrollment = require("../models/Enrollment").default;
+      const Course = require("../models/Course").default;
+      const StudentActivity = require("../models/StudentActivity").default;
+
+      await Enrollment.findOneAndDelete({ courseId: payment.courseId, studentId: payment.user });
+      await Course.findByIdAndUpdate(payment.courseId, { $inc: { enrolled: -1 } });
+      
+      await StudentActivity.create({
+        studentId: payment.user,
+        text: `Course enrollment removed due to payment refund.`
+      });
+    }
+
+    // Revoke internship access
+    if (payment.type === "internship" && (payment as any).internshipId && payment.user) {
+      const InternshipApplication = require("../models/InternshipApplication").default;
+      const StudentActivity = require("../models/StudentActivity").default;
+
+      await InternshipApplication.findOneAndUpdate(
+        { internshipId: (payment as any).internshipId, studentId: payment.user },
+        { status: "Pending" } // Revert back to pending
+      );
+
+      await StudentActivity.create({
+        studentId: payment.user,
+        text: `Internship registration reverted to pending due to payment refund.`
+      });
+    }
+
     // Send SMS & Email if user exists
     if (payment.user) {
       const User = require("../models/User").default;

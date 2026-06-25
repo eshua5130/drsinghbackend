@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.updateAdminProfile = exports.getAdminDashboard = exports.updatePaymentStatus = exports.getPayments = exports.getReportsAnalytics = exports.getAdminStats = void 0;
+exports.rejectRefund = exports.refundPayment = exports.updateAdminProfile = exports.getAdminDashboard = exports.updatePaymentStatus = exports.getPayments = exports.getReportsAnalytics = exports.getAdminStats = void 0;
 const User_1 = __importDefault(require("../models/User"));
 const Payment_1 = __importDefault(require("../models/Payment"));
 const Job_1 = __importDefault(require("../models/Job"));
@@ -421,6 +421,15 @@ const getPayments = async (req, res) => {
             else if (status === "Failed") {
                 filter.status = "failed";
             }
+            else if (status === "Refunded") {
+                filter.status = "refunded";
+            }
+            else if (status === "Refund Requested") {
+                filter.refundStatus = "requested";
+            }
+            else if (status === "Refund Rejected") {
+                filter.refundStatus = "rejected";
+            }
         }
         // Search filter
         if (search) {
@@ -449,13 +458,14 @@ const getPayments = async (req, res) => {
         const totalPayments = await Payment_1.default.countDocuments(filter);
         const rawPayments = await Payment_1.default.find(filter)
             .populate("user", "name email userType")
-            .populate("courseId", "title price")
+            .populate("courseId", "title price type")
             .populate("internshipId", "title fee")
             .sort("-createdAt")
             .skip(skip)
             .limit(limitNum)
             .lean();
         const formattedPayments = rawPayments.map((p) => {
+            let typeOutput = p.type === "course" ? "Course" : (p.type === "internship" ? "Internship" : "Assessment");
             let item = "Jobseeker Registration Fee";
             if (p.user?.userType === "student") {
                 item = "Student Registration Fee";
@@ -464,6 +474,9 @@ const getPayments = async (req, res) => {
             if (p.type === "course" && p.courseId) {
                 item = p.courseId.title;
                 coursePrice = p.courseId.price ?? 0;
+                if (p.courseId.type === "Workshop") {
+                    typeOutput = "Workshop";
+                }
             }
             else if (p.type === "internship" && p.internshipId) {
                 item = p.internshipId.title;
@@ -476,6 +489,8 @@ const getPayments = async (req, res) => {
                 statusStr = "Completed";
             if (p.status === "failed")
                 statusStr = "Failed";
+            if (p.status === "refunded")
+                statusStr = "Refunded";
             const formattedDate = new Date(p.createdAt).toLocaleDateString("en-US", {
                 month: "short",
                 day: "numeric",
@@ -490,7 +505,7 @@ const getPayments = async (req, res) => {
                     email: p.user?.email || "",
                     avatar: initials
                 },
-                type: p.type === "course" ? "Course" : (p.type === "internship" ? "Internship" : "Assessment"),
+                type: typeOutput,
                 item,
                 amount: p.amount,
                 coursePrice,
@@ -498,14 +513,19 @@ const getPayments = async (req, res) => {
                 date: formattedDate,
                 status: statusStr,
                 billingDetails: p.billingDetails || null,
+                refundStatus: p.refundStatus || "none",
+                refundRequestReason: p.refundRequestReason || "",
+                refundRejectReason: p.refundRejectReason || "",
+                refundAccountDetails: p.refundAccountDetails || "",
             };
         });
         // Compute Stats
-        const [allPayments, totalPending, totalFailed, totalCompleted] = await Promise.all([
+        const [allPayments, totalPending, totalFailed, totalCompleted, totalRefunded] = await Promise.all([
             Payment_1.default.find({ status: "verified" }).lean(),
             Payment_1.default.countDocuments({ status: "pending" }),
             Payment_1.default.countDocuments({ status: "failed" }),
             Payment_1.default.countDocuments({ status: "verified" }),
+            Payment_1.default.countDocuments({ status: "refunded" }),
         ]);
         let totalRevenue = 0;
         let courseRevenue = 0;
@@ -557,6 +577,7 @@ const getPayments = async (req, res) => {
             { label: "Completed", count: totalCompleted, icon: "CheckCircle2", color: "text-emerald-600", bg: "bg-emerald-50" },
             { label: "Pending", count: totalPending, icon: "Clock", color: "text-amber-500", bg: "bg-amber-50" },
             { label: "Failed", count: totalFailed, icon: "XCircle", color: "text-red-500", bg: "bg-red-50" },
+            { label: "Refunded", count: totalRefunded, icon: "AlertTriangle", color: "text-orange-500", bg: "bg-orange-50" },
         ];
         res.status(200).json({
             success: true,
@@ -836,4 +857,107 @@ const updateAdminProfile = async (req, res) => {
     }
 };
 exports.updateAdminProfile = updateAdminProfile;
+// ======================= REFUND PAYMENT =======================
+const refundPayment = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { refundUtrNumber, refundReason } = req.body;
+        if (!refundUtrNumber) {
+            res.status(400).json({ success: false, message: "Refund UTR Number is required" });
+            return;
+        }
+        const Payment = require("../models/Payment").default;
+        const payment = await Payment.findById(id);
+        if (!payment) {
+            res.status(404).json({ success: false, message: "Payment not found" });
+            return;
+        }
+        if (payment.status !== "verified") {
+            res.status(400).json({ success: false, message: "Only verified payments can be refunded" });
+            return;
+        }
+        payment.status = "refunded";
+        payment.refundStatus = "none";
+        payment.refundUtrNumber = refundUtrNumber;
+        payment.refundReason = refundReason || "No reason provided";
+        payment.refundDate = new Date();
+        await payment.save();
+        // Revoke course access
+        if (payment.type === "course" && payment.courseId && payment.user) {
+            const Enrollment = require("../models/Enrollment").default;
+            const Course = require("../models/Course").default;
+            const StudentActivity = require("../models/StudentActivity").default;
+            await Enrollment.findOneAndDelete({ courseId: payment.courseId, studentId: payment.user });
+            await Course.findByIdAndUpdate(payment.courseId, { $inc: { enrolled: -1 } });
+            await StudentActivity.create({
+                studentId: payment.user,
+                text: `Course enrollment removed due to payment refund.`
+            });
+        }
+        // Revoke internship access
+        if (payment.type === "internship" && payment.internshipId && payment.user) {
+            const InternshipApplication = require("../models/InternshipApplication").default;
+            const StudentActivity = require("../models/StudentActivity").default;
+            await InternshipApplication.findOneAndUpdate({ internshipId: payment.internshipId, studentId: payment.user }, { status: "Pending" } // Revert back to pending
+            );
+            await StudentActivity.create({
+                studentId: payment.user,
+                text: `Internship registration reverted to pending due to payment refund.`
+            });
+        }
+        // Send SMS & Email if user exists
+        if (payment.user) {
+            const User = require("../models/User").default;
+            const user = await User.findById(payment.user);
+            if (user) {
+                const { sendPaymentRefundSMS, sendPaymentRefundEmail } = require("../services/msg91");
+                const variables = {
+                    name: user.name || "User",
+                    amount: payment.amount,
+                    utr: refundUtrNumber
+                };
+                if (user.phone) {
+                    await sendPaymentRefundSMS(user.phone, variables);
+                }
+                if (user.email) {
+                    await sendPaymentRefundEmail(user.email, variables);
+                }
+            }
+        }
+        res.status(200).json({ success: true, message: "Payment refunded successfully" });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to refund payment" });
+    }
+};
+exports.refundPayment = refundPayment;
+// ======================= REJECT REFUND =======================
+const rejectRefund = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const { rejectReason } = req.body;
+        if (!rejectReason) {
+            res.status(400).json({ success: false, message: "Rejection reason is required" });
+            return;
+        }
+        const Payment = require("../models/Payment").default;
+        const payment = await Payment.findById(id);
+        if (!payment) {
+            res.status(404).json({ success: false, message: "Payment not found" });
+            return;
+        }
+        if (payment.refundStatus !== "requested") {
+            res.status(400).json({ success: false, message: "No refund requested for this payment" });
+            return;
+        }
+        payment.refundStatus = "rejected";
+        payment.refundRejectReason = rejectReason;
+        await payment.save();
+        res.status(200).json({ success: true, message: "Refund request rejected successfully", payment });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to reject refund" });
+    }
+};
+exports.rejectRefund = rejectRefund;
 //# sourceMappingURL=adminController.js.map

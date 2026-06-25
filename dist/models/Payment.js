@@ -39,11 +39,22 @@ const PaymentSchema = new mongoose_1.Schema({
     amount: { type: Number, required: true, default: 1000 },
     utrNumber: { type: String, required: true, trim: true },
     receiptUrl: { type: String },
-    status: { type: String, enum: ["pending", "verified", "failed"], default: "pending" },
+    status: {
+        type: String,
+        enum: ["pending", "verified", "failed", "refunded"],
+        default: "pending",
+    },
     type: { type: String, enum: ["registration", "course", "internship"], default: "registration" },
     courseId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Course", default: null },
     internshipId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Internship", default: null },
     billingDetails: { type: mongoose_1.Schema.Types.Mixed, default: null },
+    refundStatus: { type: String, enum: ["none", "requested", "rejected"], default: "none" },
+    refundRequestReason: { type: String },
+    refundRejectReason: { type: String },
+    refundAccountDetails: { type: String },
+    refundUtrNumber: { type: String },
+    refundReason: { type: String },
+    refundDate: { type: Date },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Payment", PaymentSchema);
 //# sourceMappingURL=Payment.js.map

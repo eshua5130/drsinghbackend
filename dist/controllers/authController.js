@@ -582,8 +582,13 @@ const logout = async (req, res) => {
         }
         if (token) {
             // Blacklist token in Redis for 7 days (matches the 7d maxAge of the JWT)
-            const blacklistKey = `blacklist:${token}`;
-            await redisClient_1.default.set(blacklistKey, "true", "EX", 7 * 24 * 60 * 60);
+            try {
+                const blacklistKey = `blacklist:${token}`;
+                await redisClient_1.default.set(blacklistKey, "true", "EX", 7 * 24 * 60 * 60);
+            }
+            catch (redisErr) {
+                console.warn("Failed to blacklist token in Redis:", redisErr);
+            }
         }
         res.clearCookie("token", { httpOnly: true, sameSite: "strict" });
         res.status(200).json({ success: true, message: "Logged out successfully" });

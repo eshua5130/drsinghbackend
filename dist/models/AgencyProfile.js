@@ -57,6 +57,9 @@ const AgencyProfileSchema = new mongoose_1.Schema({
     gstNumber: { type: String },
     panNumber: { type: String },
     isVerified: { type: Boolean, default: false },
+    medicalType: { type: String },
+    medicalGovtType: { type: String },
+    medicalPrivateType: { type: String },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("AgencyProfile", AgencyProfileSchema);
 //# sourceMappingURL=AgencyProfile.js.map

@@ -70,7 +70,12 @@ export const requestRefund = async (req: AuthRequest, res: Response): Promise<vo
       return;
     }
 
-    if (payment.refundStatus === "requested" || payment.refundStatus === "rejected" || payment.status === "refunded") {
+    if (payment.type === "registration") {
+      res.status(400).json({ success: false, message: "Registration and Assessment fees are non-refundable" });
+      return;
+    }
+
+    if (payment.refundStatus === "requested" || payment.refundStatus === "rejected") {
       res.status(400).json({ success: false, message: "Refund already processed or requested" });
       return;
     }

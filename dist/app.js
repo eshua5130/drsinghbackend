@@ -55,6 +55,8 @@ app.use("/api/jobseeker", jobseekerRoutes_1.default);
 app.use("/api/student", studentRoutes_1.default);
 app.use("/api/internships", internshipRoutes_1.default);
 app.use("/api/categories", categoryRoutes_1.default);
+const paymentRoutes_1 = __importDefault(require("./routes/paymentRoutes"));
+app.use("/api/payments", paymentRoutes_1.default);
 app.use("/api/public", publicRoutes_1.default);
 // Health check
 app.get("/api/health", (_req, res) => {

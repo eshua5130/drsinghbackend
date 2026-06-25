@@ -18,6 +18,8 @@ router.get("/reports-analytics", (0, auth_1.requirePermission)("Reports & Analyt
 // Payment Management — requires Payment Management permission
 router.get("/payments", (0, auth_1.requirePermission)("Payment Management"), adminController_1.getPayments);
 router.patch("/payments/:id/status", (0, auth_1.requirePermission)("Payment Management"), adminController_1.updatePaymentStatus);
+router.patch("/payments/:id/refund", (0, auth_1.requirePermission)("Payment Management"), adminController_1.refundPayment);
+router.patch("/payments/:id/refund/reject", (0, auth_1.requirePermission)("Payment Management"), adminController_1.rejectRefund);
 // Role management — requires System Settings permission
 router.get("/roles", (0, auth_1.requirePermission)("System Settings"), roleController_1.getRoles);
 router.post("/roles", (0, auth_1.requirePermission)("System Settings"), roleController_1.createRole);
