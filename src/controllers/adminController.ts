@@ -1009,26 +1009,27 @@ export const refundPayment = async (req: Request, res: Response): Promise<void> 
     }
 
     // Send SMS & Email if user exists
-    if (payment.user) {
-      const User = require("../models/User").default;
-      const user = await User.findById(payment.user);
-      if (user) {
-        const { sendPaymentRefundSMS, sendPaymentRefundEmail } = require("../services/msg91");
+    // (Commented out temporarily to avoid MSG91 400 errors)
+    // if (payment.user) {
+    //   const User = require("../models/User").default;
+    //   const user = await User.findById(payment.user);
+    //   if (user) {
+    //     const { sendPaymentRefundSMS, sendPaymentRefundEmail } = require("../services/msg91");
         
-        const variables = {
-          name: user.name || "User",
-          amount: payment.amount,
-          utr: refundUtrNumber
-        };
+    //     const variables = {
+    //       name: user.name || "User",
+    //       amount: payment.amount,
+    //       utr: refundUtrNumber
+    //     };
 
-        if (user.phone) {
-          await sendPaymentRefundSMS(user.phone, variables);
-        }
-        if (user.email) {
-          await sendPaymentRefundEmail(user.email, variables);
-        }
-      }
-    }
+    //     if (user.phone) {
+    //       await sendPaymentRefundSMS(user.phone, variables);
+    //     }
+    //     if (user.email) {
+    //       await sendPaymentRefundEmail(user.email, variables);
+    //     }
+    //   }
+    // }
 
     res.status(200).json({ success: true, message: "Payment refunded successfully" });
   } catch (error: any) {

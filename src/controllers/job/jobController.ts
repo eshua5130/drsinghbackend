@@ -97,6 +97,8 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
       title, company, location, salary, jobType, category, description, requirements,
       responsibilities, niceToHave, skills, benefits, status, workMode,
       employmentLevel, minExperience, maxExperience, education, isFeatured,
+      medicalOwnership, medicalFacilityType, medicalAcademicStatus,
+      placementLocation, country
     } = req.body;
 
     if (!title || !company || !location || !jobType || !category || !description || !requirements) {
@@ -115,6 +117,11 @@ export const createJob = async (req: AuthRequest, res: Response): Promise<void> 
       status: status || "Draft",
       isDirectPost: false,
       isFeatured: !!isFeatured,
+      placementLocation: placementLocation || "Institution",
+      country: country || "India",
+      medicalOwnership: medicalOwnership || undefined,
+      medicalFacilityType: medicalFacilityType || undefined,
+      medicalAcademicStatus: medicalAcademicStatus || undefined,
     });
 
     res.status(201).json({

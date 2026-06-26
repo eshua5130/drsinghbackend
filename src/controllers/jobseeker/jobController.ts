@@ -88,7 +88,7 @@ export const getJobseekerJobById = async (
     }
 
     const job = await Job.findById(req.params.id)
-      .populate("organization", "medicalType medicalGovtType medicalPrivateType")
+      .populate("organization", "medicalOwnership medicalFacilityType medicalAcademicStatus")
       .lean();
 
     if (!job) {
@@ -132,9 +132,9 @@ export const getJobseekerJobById = async (
     const sanitized = sanitiseJob(job as unknown as Record<string, unknown>);
     if (job.organization) {
       const org = job.organization as any;
-      if (org.medicalType) sanitized.medicalType = org.medicalType;
-      if (org.medicalGovtType) sanitized.medicalGovtType = org.medicalGovtType;
-      if (org.medicalPrivateType) sanitized.medicalPrivateType = org.medicalPrivateType;
+      if (org.medicalOwnership) sanitized.medicalOwnership = org.medicalOwnership;
+      if (org.medicalFacilityType) sanitized.medicalFacilityType = org.medicalFacilityType;
+      if (org.medicalAcademicStatus) sanitized.medicalAcademicStatus = org.medicalAcademicStatus;
     }
 
     res.json({

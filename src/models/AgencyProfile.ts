@@ -23,9 +23,9 @@ export interface IAgencyProfile extends Document {
   phoneOtp?: string;
   phoneOtpExpiry?: Date;
   isVerified: boolean;
-  medicalType?: string;
-  medicalGovtType?: string;
-  medicalPrivateType?: string;
+  medicalOwnership?: string;
+  medicalFacilityType?: string;
+  medicalAcademicStatus?: string;
 }
 
 const AgencyProfileSchema = new Schema<IAgencyProfile>(
@@ -52,9 +52,9 @@ const AgencyProfileSchema = new Schema<IAgencyProfile>(
     gstNumber: { type: String },
     panNumber: { type: String },
     isVerified: { type: Boolean, default: false },
-    medicalType: { type: String },
-    medicalGovtType: { type: String },
-    medicalPrivateType: { type: String },
+    medicalOwnership: { type: String },
+    medicalFacilityType: { type: String },
+    medicalAcademicStatus: { type: String },
   },
   { timestamps: true }
 );

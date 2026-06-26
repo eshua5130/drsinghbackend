@@ -26,6 +26,9 @@ export interface IJob extends Document {
   maxExperience?: number;
   experience?: string;
   education?: string;
+  medicalOwnership?: string;
+  medicalFacilityType?: string;
+  medicalAcademicStatus?: string;
   status: JobStatus;
   applications: number;
   views: number;
@@ -68,6 +71,9 @@ const jobSchema = new Schema<IJob>(
     maxExperience: { type: Number, default: 0 },
     experience: { type: String },
     education: { type: String },
+    medicalOwnership: { type: String },
+    medicalFacilityType: { type: String },
+    medicalAcademicStatus: { type: String },
     status: {
       type: String,
       enum: ["Active", "Closed", "Draft", "Pending"],

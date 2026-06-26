@@ -41,7 +41,7 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
       address, city, state, pincode, description, missionStatement,
       visionStatement, gstNumber, panNumber,
       isPhoneVerified, isEmailVerified,
-      medicalType, medicalGovtType, medicalPrivateType
+      medicalOwnership, medicalFacilityType, medicalAcademicStatus
     } = req.body;
 
     if (!companyName) {
@@ -124,16 +124,16 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
         gstNumber,
         panNumber,
         isPhoneVerified: !!isPhoneVerified,
-        medicalType,
-        medicalGovtType,
-        medicalPrivateType,
+        medicalOwnership,
+        medicalFacilityType,
+        medicalAcademicStatus,
       });
     } else {
       Object.assign(profile, {
         companyName, industry, size, foundedYear, website, email, phone,
         address, city, state, pincode, description, missionStatement,
         visionStatement, gstNumber, panNumber,
-        medicalType, medicalGovtType, medicalPrivateType,
+        medicalOwnership, medicalFacilityType, medicalAcademicStatus,
         ...(isPhoneVerified !== undefined && { isPhoneVerified: !!isPhoneVerified }),
       });
     }
@@ -290,7 +290,8 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
     const {
       title, location, salary, jobType, category, department, description, requirements,
       responsibilities, niceToHave, skills, benefits, workMode, employmentLevel,
-      minExperience, maxExperience, education, status, country, placementLocation
+      minExperience, maxExperience, education, status, country, placementLocation,
+      medicalOwnership, medicalFacilityType, medicalAcademicStatus
     } = req.body;
 
     if (!title || !location || !jobType || !category || !description || !requirements || !country || !placementLocation) {
@@ -333,6 +334,9 @@ export const createAgencyJob = async (req: AuthRequest, res: Response): Promise<
       postedBy: req.user!.id,
       organization: profile._id,
       isDirectPost: directJobpost,   // flag so jobseekers can see company info
+      medicalOwnership: medicalOwnership || undefined,
+      medicalFacilityType: medicalFacilityType || undefined,
+      medicalAcademicStatus: medicalAcademicStatus || undefined,
     });
 
     res.status(201).json({
