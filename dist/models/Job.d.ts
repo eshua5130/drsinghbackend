@@ -24,6 +24,9 @@ export interface IJob extends Document {
     maxExperience?: number;
     experience?: string;
     education?: string;
+    medicalOwnership?: string;
+    medicalFacilityType?: string;
+    medicalAcademicStatus?: string;
     status: JobStatus;
     applications: number;
     views: number;

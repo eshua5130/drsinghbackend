@@ -74,6 +74,24 @@ export const registerAdmin = async (
       return;
     }
 
+    // Check if a Super Admin already exists
+    const superAdminRole = await Role.findOne({ name: "Super Admin" });
+    const superAdminQuery: any[] = [{ adminRole: "superAdmin" }];
+    if (superAdminRole) {
+      superAdminQuery.push({ adminRole: superAdminRole._id.toString() });
+    }
+    const existingSuperAdmin = await User.findOne({
+      userType: "admin",
+      $or: superAdminQuery,
+    });
+    if (existingSuperAdmin) {
+      res.status(400).json({
+        success: false,
+        message: "A Super Admin already exists in the system. Only one Super Admin is allowed.",
+      });
+      return;
+    }
+
     const user = await User.create({
       name,
       email,
@@ -81,7 +99,7 @@ export const registerAdmin = async (
       phone,
       userType: "admin",
       status: "active",
-      adminRole: "superAdmin",
+      adminRole: superAdminRole ? superAdminRole._id.toString() : "superAdmin",
     });
 
     const token = generateToken({

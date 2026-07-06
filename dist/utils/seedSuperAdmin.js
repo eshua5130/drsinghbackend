@@ -80,6 +80,20 @@ async function run() {
         console.log(`✔ User '${email}' successfully updated to Super Admin.`);
     }
     else {
+        // Check if another super admin already exists
+        const superAdminQuery = [{ adminRole: "superAdmin" }];
+        if (superAdminRole) {
+            superAdminQuery.push({ adminRole: superAdminRole._id.toString() });
+        }
+        const existingSuperAdmin = await User_1.default.findOne({
+            userType: "admin",
+            $or: superAdminQuery,
+        });
+        if (existingSuperAdmin) {
+            console.error(`❌ Error: A Super Admin already exists in the system with email: ${existingSuperAdmin.email}. Only one is allowed.`);
+            await mongoose_1.default.disconnect();
+            process.exit(1);
+        }
         console.log(`User not found. Creating new Super Admin user...`);
         user = await User_1.default.create({
             name: nameArg,

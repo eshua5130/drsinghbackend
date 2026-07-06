@@ -118,7 +118,7 @@ exports.getJobs = getJobs;
 // ─── POST /admin/jobs ──────────────────────────────────────────────────────────
 const createJob = async (req, res) => {
     try {
-        const { title, company, location, salary, jobType, category, description, requirements, responsibilities, niceToHave, skills, benefits, status, workMode, employmentLevel, minExperience, maxExperience, education, isFeatured, } = req.body;
+        const { title, company, location, salary, jobType, category, description, requirements, responsibilities, niceToHave, skills, benefits, status, workMode, employmentLevel, minExperience, maxExperience, education, isFeatured, medicalOwnership, medicalFacilityType, medicalAcademicStatus, placementLocation, country } = req.body;
         if (!title || !company || !location || !jobType || !category || !description || !requirements) {
             res.status(400).json({ success: false, message: "Required fields missing" });
             return;
@@ -133,6 +133,11 @@ const createJob = async (req, res) => {
             status: status || "Draft",
             isDirectPost: false,
             isFeatured: !!isFeatured,
+            placementLocation: placementLocation || "Institution",
+            country: country || "India",
+            medicalOwnership: medicalOwnership || undefined,
+            medicalFacilityType: medicalFacilityType || undefined,
+            medicalAcademicStatus: medicalAcademicStatus || undefined,
         });
         res.status(201).json({
             success: true,

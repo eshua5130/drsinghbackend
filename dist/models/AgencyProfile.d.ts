@@ -22,9 +22,9 @@ export interface IAgencyProfile extends Document {
     phoneOtp?: string;
     phoneOtpExpiry?: Date;
     isVerified: boolean;
-    medicalType?: string;
-    medicalGovtType?: string;
-    medicalPrivateType?: string;
+    medicalOwnership?: string;
+    medicalFacilityType?: string;
+    medicalAcademicStatus?: string;
 }
 declare const _default: mongoose.Model<IAgencyProfile, {}, {}, {}, mongoose.Document<unknown, {}, IAgencyProfile, {}, {}> & IAgencyProfile & Required<{
     _id: mongoose.Types.ObjectId;

@@ -65,6 +65,9 @@ const jobSchema = new mongoose_1.Schema({
     maxExperience: { type: Number, default: 0 },
     experience: { type: String },
     education: { type: String },
+    medicalOwnership: { type: String },
+    medicalFacilityType: { type: String },
+    medicalAcademicStatus: { type: String },
     status: {
         type: String,
         enum: ["Active", "Closed", "Draft", "Pending"],

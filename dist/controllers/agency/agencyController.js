@@ -72,7 +72,7 @@ exports.getAgencyProfile = getAgencyProfile;
 // POST /api/agency/profile  — create or update (upsert)
 const upsertAgencyProfile = async (req, res) => {
     try {
-        const { companyName, industry, size, foundedYear, website, email, phone, address, city, state, pincode, description, missionStatement, visionStatement, gstNumber, panNumber, isPhoneVerified, isEmailVerified, medicalType, medicalGovtType, medicalPrivateType } = req.body;
+        const { companyName, industry, size, foundedYear, website, email, phone, address, city, state, pincode, description, missionStatement, visionStatement, gstNumber, panNumber, isPhoneVerified, isEmailVerified, medicalOwnership, medicalFacilityType, medicalAcademicStatus } = req.body;
         if (!companyName) {
             res.status(400).json({ success: false, message: "Company name is required" });
             return;
@@ -142,9 +142,9 @@ const upsertAgencyProfile = async (req, res) => {
                 gstNumber,
                 panNumber,
                 isPhoneVerified: !!isPhoneVerified,
-                medicalType,
-                medicalGovtType,
-                medicalPrivateType,
+                medicalOwnership,
+                medicalFacilityType,
+                medicalAcademicStatus,
             });
         }
         else {
@@ -152,7 +152,7 @@ const upsertAgencyProfile = async (req, res) => {
                 companyName, industry, size, foundedYear, website, email, phone,
                 address, city, state, pincode, description, missionStatement,
                 visionStatement, gstNumber, panNumber,
-                medicalType, medicalGovtType, medicalPrivateType,
+                medicalOwnership, medicalFacilityType, medicalAcademicStatus,
                 ...(isPhoneVerified !== undefined && { isPhoneVerified: !!isPhoneVerified }),
             });
         }
@@ -290,7 +290,7 @@ const createAgencyJob = async (req, res) => {
         }
         const dbUser = await User_1.default.findById(req.user.id).select("directJobpost").lean();
         const directJobpost = dbUser?.directJobpost ?? false;
-        const { title, location, salary, jobType, category, department, description, requirements, responsibilities, niceToHave, skills, benefits, workMode, employmentLevel, minExperience, maxExperience, education, status, country, placementLocation } = req.body;
+        const { title, location, salary, jobType, category, department, description, requirements, responsibilities, niceToHave, skills, benefits, workMode, employmentLevel, minExperience, maxExperience, education, status, country, placementLocation, medicalOwnership, medicalFacilityType, medicalAcademicStatus } = req.body;
         if (!title || !location || !jobType || !category || !description || !requirements || !country || !placementLocation) {
             res.status(400).json({ success: false, message: "Required fields missing" });
             return;
@@ -328,6 +328,9 @@ const createAgencyJob = async (req, res) => {
             postedBy: req.user.id,
             organization: profile._id,
             isDirectPost: directJobpost, // flag so jobseekers can see company info
+            medicalOwnership: medicalOwnership || undefined,
+            medicalFacilityType: medicalFacilityType || undefined,
+            medicalAcademicStatus: medicalAcademicStatus || undefined,
         });
         res.status(201).json({
             success: true,
