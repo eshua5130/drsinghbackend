@@ -15,7 +15,7 @@ const helpers_1 = require("./jobseeker/helpers");
 // ─── Agency Operations ────────────────────────────────────────────────────────
 const createAgencyInternship = async (req, res) => {
     try {
-        const { title, location, category, description, stipend, duration, skills, requirements, perks } = req.body;
+        const { title, location, category, description, stipend, duration, skills, requirements, perks, country, placementLocation, medicalOwnership, medicalFacilityType, medicalAcademicStatus } = req.body;
         const agencyProfile = await AgencyProfile_1.default.findOne({ user: req.user.id });
         if (!agencyProfile) {
             res.status(404).json({ success: false, message: "Agency profile not found" });
@@ -38,6 +38,11 @@ const createAgencyInternship = async (req, res) => {
             postedBy: req.user.id,
             organization: agencyProfile._id,
             isDirectPost: directJobpost,
+            country,
+            placementLocation,
+            medicalOwnership,
+            medicalFacilityType,
+            medicalAcademicStatus,
         });
         res.status(201).json({
             success: true,
@@ -308,11 +313,16 @@ const getStudentInternships = async (req, res) => {
                 skills: j.skills || [],
                 requirements: j.requirements || [],
                 perks: j.benefits || [],
-                fee: 0, // Jobs are free
+                fee: 0,
                 status: j.status,
                 postedBy: j.postedBy,
                 organization: j.organization,
                 isDirectPost: j.isDirectPost,
+                country: j.country,
+                placementLocation: j.placementLocation,
+                medicalOwnership: j.medicalOwnership,
+                medicalFacilityType: j.medicalFacilityType,
+                medicalAcademicStatus: j.medicalAcademicStatus,
                 createdAt: j.createdAt,
                 updatedAt: j.updatedAt,
             };
@@ -360,6 +370,11 @@ const getStudentInternshipById = async (req, res) => {
                     postedBy: job.postedBy,
                     organization: job.organization,
                     isDirectPost: job.isDirectPost,
+                    country: job.country,
+                    placementLocation: job.placementLocation,
+                    medicalOwnership: job.medicalOwnership,
+                    medicalFacilityType: job.medicalFacilityType,
+                    medicalAcademicStatus: job.medicalAcademicStatus,
                     createdAt: job.createdAt,
                     updatedAt: job.updatedAt,
                 };
@@ -413,6 +428,11 @@ const getStudentAppliedInternships = async (req, res) => {
                         postedBy: job.postedBy,
                         organization: job.organization,
                         isDirectPost: job.isDirectPost,
+                        country: job.country,
+                        placementLocation: job.placementLocation,
+                        medicalOwnership: job.medicalOwnership,
+                        medicalFacilityType: job.medicalFacilityType,
+                        medicalAcademicStatus: job.medicalAcademicStatus,
                         createdAt: job.createdAt,
                         updatedAt: job.updatedAt,
                     };
@@ -627,7 +647,7 @@ exports.checkoutInternship = checkoutInternship;
 const updateInternship = async (req, res) => {
     try {
         const { id } = req.params;
-        const { title, location, category, description, stipend, duration, skills, requirements, perks, fee, status } = req.body;
+        const { title, location, category, description, stipend, duration, skills, requirements, perks, fee, status, country, placementLocation, medicalOwnership, medicalFacilityType, medicalAcademicStatus } = req.body;
         const internship = await Internship_1.default.findById(id);
         if (!internship) {
             res.status(404).json({ success: false, message: "Internship not found" });
@@ -656,6 +676,16 @@ const updateInternship = async (req, res) => {
             internship.requirements = Array.isArray(requirements) ? requirements : [];
         if (perks !== undefined)
             internship.perks = Array.isArray(perks) ? perks : [];
+        if (country !== undefined)
+            internship.country = country;
+        if (placementLocation !== undefined)
+            internship.placementLocation = placementLocation;
+        if (medicalOwnership !== undefined)
+            internship.medicalOwnership = medicalOwnership;
+        if (medicalFacilityType !== undefined)
+            internship.medicalFacilityType = medicalFacilityType;
+        if (medicalAcademicStatus !== undefined)
+            internship.medicalAcademicStatus = medicalAcademicStatus;
         // Admin-only fields
         if (req.user.role === "admin") {
             if (fee !== undefined)

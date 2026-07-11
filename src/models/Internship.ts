@@ -18,6 +18,11 @@ export interface IInternship extends Document {
   postedBy?: mongoose.Types.ObjectId;
   organization?: mongoose.Types.ObjectId;
   isDirectPost: boolean;
+  country?: string;
+  placementLocation?: string;
+  medicalOwnership?: string;
+  medicalFacilityType?: string;
+  medicalAcademicStatus?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -43,6 +48,11 @@ const internshipSchema = new Schema<IInternship>(
     postedBy:     { type: Schema.Types.ObjectId, ref: "User" },
     organization: { type: Schema.Types.ObjectId, ref: "AgencyProfile" },
     isDirectPost: { type: Boolean, default: false },
+    country:      { type: String, trim: true },
+    placementLocation: { type: String, trim: true },
+    medicalOwnership:  { type: String, trim: true },
+    medicalFacilityType: { type: String, trim: true },
+    medicalAcademicStatus: { type: String, trim: true },
   },
   { timestamps: true }
 );

@@ -16,6 +16,11 @@ export interface IInternship extends Document {
     postedBy?: mongoose.Types.ObjectId;
     organization?: mongoose.Types.ObjectId;
     isDirectPost: boolean;
+    country?: string;
+    placementLocation?: string;
+    medicalOwnership?: string;
+    medicalFacilityType?: string;
+    medicalAcademicStatus?: string;
     createdAt: Date;
     updatedAt: Date;
 }

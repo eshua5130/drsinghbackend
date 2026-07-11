@@ -54,6 +54,11 @@ const internshipSchema = new mongoose_1.Schema({
     postedBy: { type: mongoose_1.Schema.Types.ObjectId, ref: "User" },
     organization: { type: mongoose_1.Schema.Types.ObjectId, ref: "AgencyProfile" },
     isDirectPost: { type: Boolean, default: false },
+    country: { type: String, trim: true },
+    placementLocation: { type: String, trim: true },
+    medicalOwnership: { type: String, trim: true },
+    medicalFacilityType: { type: String, trim: true },
+    medicalAcademicStatus: { type: String, trim: true },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Internship", internshipSchema);
 //# sourceMappingURL=Internship.js.map
