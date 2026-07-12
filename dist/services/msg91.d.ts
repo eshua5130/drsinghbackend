@@ -61,4 +61,45 @@ export declare function sendPaymentRefundEmail(email: string, variables: {
     amount: number | string;
     utr: string;
 }): Promise<void>;
+/**
+ * Send payment submission SMS confirmation to user.
+ */
+export declare function sendPaymentSubmitSMS(mobile: string, variables: {
+    name: string;
+    amount: number | string;
+    item: string;
+}): Promise<void>;
+/**
+ * Send payment submission Email confirmation to user.
+ */
+export declare function sendPaymentSubmitEmail(email: string, variables: {
+    name: string;
+    amount: number | string;
+    item: string;
+}): Promise<void>;
+/**
+ * Send payment success Email confirmation to user.
+ */
+export declare function sendPaymentSuccessEmail(email: string, variables: {
+    name: string;
+    amount: number | string;
+    number: string;
+    item: string;
+}): Promise<void>;
+/**
+ * Send refund request SMS confirmation to user.
+ */
+export declare function sendRefundRequestSMS(mobile: string, variables: {
+    name: string;
+    amount: number | string;
+    item: string;
+}): Promise<void>;
+/**
+ * Send refund request Email confirmation to user.
+ */
+export declare function sendRefundRequestEmail(email: string, variables: {
+    name: string;
+    amount: number | string;
+    item: string;
+}): Promise<void>;
 //# sourceMappingURL=msg91.d.ts.map

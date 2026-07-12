@@ -53,14 +53,25 @@ export const getAdminStats = async (req: Request, res: Response) => {
   }
 };
 
-export const getReportsAnalytics = async (req: Request, res: Response): Promise<void> => {
+export const getReportsAnalytics = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
     const now = new Date();
-    
+
     // Helper to calculate start/end date for past months
     const getPastMonthsRange = (offset: number) => {
       const start = new Date(now.getFullYear(), now.getMonth() - offset, 1);
-      const end = new Date(now.getFullYear(), now.getMonth() - offset + 1, 0, 23, 59, 59, 999);
+      const end = new Date(
+        now.getFullYear(),
+        now.getMonth() - offset + 1,
+        0,
+        23,
+        59,
+        59,
+        999,
+      );
       return { start, end };
     };
 
@@ -70,21 +81,39 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
 
     // Monthly Revenue
     const [currentMonthPayments, lastMonthPayments] = await Promise.all([
-      Payment.find({ status: "verified", createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }).lean(),
-      Payment.find({ status: "verified", createdAt: { $gte: lastMonthRange.start, $lte: lastMonthRange.end } }).lean(),
+      Payment.find({
+        status: "verified",
+        createdAt: {
+          $gte: currentMonthRange.start,
+          $lte: currentMonthRange.end,
+        },
+      }).lean(),
+      Payment.find({
+        status: "verified",
+        createdAt: { $gte: lastMonthRange.start, $lte: lastMonthRange.end },
+      }).lean(),
     ]);
 
-    const realCurrentMonthRevenue = currentMonthPayments.reduce((sum, p) => sum + p.amount, 0);
-    const realLastMonthRevenue = lastMonthPayments.reduce((sum, p) => sum + p.amount, 0);
+    const realCurrentMonthRevenue = currentMonthPayments.reduce(
+      (sum, p) => sum + p.amount,
+      0,
+    );
+    const realLastMonthRevenue = lastMonthPayments.reduce(
+      (sum, p) => sum + p.amount,
+      0,
+    );
 
     const currentMonthRevenueVal = realCurrentMonthRevenue;
     const lastMonthRevenueVal = realLastMonthRevenue;
-    
+
     let revenueDeltaFormatted = "0.0%";
     let revenueDelta = 0;
     if (lastMonthRevenueVal > 0) {
-      revenueDelta = ((currentMonthRevenueVal - lastMonthRevenueVal) / lastMonthRevenueVal) * 100;
-      revenueDeltaFormatted = (revenueDelta >= 0 ? "+" : "") + revenueDelta.toFixed(1) + "%";
+      revenueDelta =
+        ((currentMonthRevenueVal - lastMonthRevenueVal) / lastMonthRevenueVal) *
+        100;
+      revenueDeltaFormatted =
+        (revenueDelta >= 0 ? "+" : "") + revenueDelta.toFixed(1) + "%";
     } else if (currentMonthRevenueVal > 0) {
       revenueDeltaFormatted = "+100.0%";
       revenueDelta = 100;
@@ -93,34 +122,60 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
     // Active Users
     const [totalActiveUsers, lastMonthActiveUsers] = await Promise.all([
       User.countDocuments({ status: "active" }),
-      User.countDocuments({ status: "active", createdAt: { $lt: currentMonthRange.start } }),
+      User.countDocuments({
+        status: "active",
+        createdAt: { $lt: currentMonthRange.start },
+      }),
     ]);
 
     const currentActiveUsersVal = totalActiveUsers;
     const lastMonthActiveUsersVal = lastMonthActiveUsers;
-    
+
     let activeUsersDeltaFormatted = "0.0%";
     let activeUsersDelta = 0;
     if (lastMonthActiveUsersVal > 0) {
-      activeUsersDelta = ((currentActiveUsersVal - lastMonthActiveUsersVal) / lastMonthActiveUsersVal) * 100;
-      activeUsersDeltaFormatted = (activeUsersDelta >= 0 ? "+" : "") + activeUsersDelta.toFixed(1) + "%";
+      activeUsersDelta =
+        ((currentActiveUsersVal - lastMonthActiveUsersVal) /
+          lastMonthActiveUsersVal) *
+        100;
+      activeUsersDeltaFormatted =
+        (activeUsersDelta >= 0 ? "+" : "") + activeUsersDelta.toFixed(1) + "%";
     } else if (currentActiveUsersVal > 0) {
       activeUsersDeltaFormatted = "+100.0%";
       activeUsersDelta = 100;
     }
 
     // Growth Rate
-    const [usersCreatedThisMonth, usersCreatedLastMonth, totalUsersStartOfMonth, totalUsersStartOfLastMonth] = await Promise.all([
-      User.countDocuments({ createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }),
-      User.countDocuments({ createdAt: { $gte: lastMonthRange.start, $lte: lastMonthRange.end } }),
+    const [
+      usersCreatedThisMonth,
+      usersCreatedLastMonth,
+      totalUsersStartOfMonth,
+      totalUsersStartOfLastMonth,
+    ] = await Promise.all([
+      User.countDocuments({
+        createdAt: {
+          $gte: currentMonthRange.start,
+          $lte: currentMonthRange.end,
+        },
+      }),
+      User.countDocuments({
+        createdAt: { $gte: lastMonthRange.start, $lte: lastMonthRange.end },
+      }),
       User.countDocuments({ createdAt: { $lt: currentMonthRange.start } }),
       User.countDocuments({ createdAt: { $lt: lastMonthRange.start } }),
     ]);
 
-    const currentGrowthRate = totalUsersStartOfMonth > 0 ? (usersCreatedThisMonth / totalUsersStartOfMonth) * 100 : 0;
-    const lastMonthGrowthRate = totalUsersStartOfLastMonth > 0 ? (usersCreatedLastMonth / totalUsersStartOfLastMonth) * 100 : 0;
+    const currentGrowthRate =
+      totalUsersStartOfMonth > 0
+        ? (usersCreatedThisMonth / totalUsersStartOfMonth) * 100
+        : 0;
+    const lastMonthGrowthRate =
+      totalUsersStartOfLastMonth > 0
+        ? (usersCreatedLastMonth / totalUsersStartOfLastMonth) * 100
+        : 0;
     const growthRateDelta = currentGrowthRate - lastMonthGrowthRate;
-    const growthRateDeltaFormatted = (growthRateDelta >= 0 ? "+" : "") + growthRateDelta.toFixed(1) + "%";
+    const growthRateDeltaFormatted =
+      (growthRateDelta >= 0 ? "+" : "") + growthRateDelta.toFixed(1) + "%";
 
     // Satisfaction (average of course ratings)
     const ratingResult = await Course.aggregate([
@@ -174,7 +229,20 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
     ];
 
     // 2. REVENUE OVERVIEW (Past 6 Months)
-    const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const monthNames = [
+      "Jan",
+      "Feb",
+      "Mar",
+      "Apr",
+      "May",
+      "Jun",
+      "Jul",
+      "Aug",
+      "Sep",
+      "Oct",
+      "Nov",
+      "Dec",
+    ];
     const revenueMonths: string[] = [];
     const courseRevenuePoints: number[] = [];
     const jobRevenuePoints: number[] = [];
@@ -187,8 +255,10 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
 
       const monthlyPayments = await Payment.find({
         status: "verified",
-        createdAt: { $gte: range.start, $lte: range.end }
-      }).populate("user", "userType").lean();
+        createdAt: { $gte: range.start, $lte: range.end },
+      })
+        .populate("user", "userType")
+        .lean();
 
       let courseRev = 0;
       let jobRev = 0;
@@ -241,9 +311,18 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
       const targetDate = new Date(now.getTime() - i * 7 * 24 * 60 * 60 * 1000);
 
       const [realStudents, realJobseekers, realCompanies] = await Promise.all([
-        User.countDocuments({ userType: "student", createdAt: { $lte: targetDate } }),
-        User.countDocuments({ userType: "jobseeker", createdAt: { $lte: targetDate } }),
-        User.countDocuments({ userType: "agency", createdAt: { $lte: targetDate } }),
+        User.countDocuments({
+          userType: "student",
+          createdAt: { $lte: targetDate },
+        }),
+        User.countDocuments({
+          userType: "jobseeker",
+          createdAt: { $lte: targetDate },
+        }),
+        User.countDocuments({
+          userType: "agency",
+          createdAt: { $lte: targetDate },
+        }),
       ]);
 
       studentGrowthPoints.push(realStudents);
@@ -258,7 +337,12 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
     ];
 
     // 4. JOB POSTING STATUS
-    const [realActiveJobsCount, realClosedJobsCount, realPendingJobsCount, realDraftJobsCount] = await Promise.all([
+    const [
+      realActiveJobsCount,
+      realClosedJobsCount,
+      realPendingJobsCount,
+      realDraftJobsCount,
+    ] = await Promise.all([
       Job.countDocuments({ status: "Active" }),
       Job.countDocuments({ status: "Closed" }),
       Job.countDocuments({ status: "Pending" }),
@@ -277,22 +361,31 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
       { $group: { _id: "$courseId", count: { $sum: 1 } } },
       { $sort: { count: -1 } },
       { $limit: 5 },
-      { $lookup: { from: "courses", localField: "_id", foreignField: "_id", as: "course" } },
-      { $unwind: "$course" }
+      {
+        $lookup: {
+          from: "courses",
+          localField: "_id",
+          foreignField: "_id",
+          as: "course",
+        },
+      },
+      { $unwind: "$course" },
     ]);
 
-    const courseEnrollmentsList = dbEnrollments.map(e => ({
+    const courseEnrollmentsList = dbEnrollments.map((e) => ({
       label: e.course.title,
-      value: e.count
+      value: e.count,
     }));
 
     if (courseEnrollmentsList.length < 5) {
-      const excludedIds = dbEnrollments.map(e => e._id);
-      const otherCourses = await Course.find({ _id: { $nin: excludedIds } }).limit(5 - courseEnrollmentsList.length).lean();
+      const excludedIds = dbEnrollments.map((e) => e._id);
+      const otherCourses = await Course.find({ _id: { $nin: excludedIds } })
+        .limit(5 - courseEnrollmentsList.length)
+        .lean();
       for (const c of otherCourses) {
         courseEnrollmentsList.push({
           label: c.title,
-          value: 0
+          value: 0,
         });
       }
     }
@@ -328,14 +421,24 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
       .lean();
 
     const totalStudentPaymentsResult = await Payment.aggregate([
-      { $lookup: { from: "users", localField: "user", foreignField: "_id", as: "userObj" } },
+      {
+        $lookup: {
+          from: "users",
+          localField: "user",
+          foreignField: "_id",
+          as: "userObj",
+        },
+      },
       { $unwind: "$userObj" },
       { $match: { status: "verified", "userObj.userType": "student" } },
-      { $group: { _id: null, total: { $sum: "$amount" } } }
+      { $group: { _id: null, total: { $sum: "$amount" } } },
     ]);
     const totalStudentRevenue = totalStudentPaymentsResult[0]?.total || 0;
     const totalEnrollmentsCount = await Enrollment.countDocuments();
-    const revenuePerEnrollment = totalEnrollmentsCount > 0 ? totalStudentRevenue / totalEnrollmentsCount : 0;
+    const revenuePerEnrollment =
+      totalEnrollmentsCount > 0
+        ? totalStudentRevenue / totalEnrollmentsCount
+        : 0;
 
     const topCoursesList = dbTopCourses.map((c, i) => {
       const courseEnrolled = c.enrolled || 0;
@@ -345,34 +448,56 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
         name: c.title,
         meta: `${courseEnrolled} students`,
         revenue: `₹${courseRev.toLocaleString()}`,
-        rating: c.rating ? c.rating.toFixed(1) : "0.0"
+        rating: c.rating ? c.rating.toFixed(1) : "0.0",
       };
     });
 
     // 8. TOP HIRING COMPANIES
     const dbTopCompanies = await Job.aggregate([
-      { $group: { _id: "$company", jobCount: { $sum: 1 }, appCount: { $sum: "$applications" } } },
+      {
+        $group: {
+          _id: "$company",
+          jobCount: { $sum: 1 },
+          appCount: { $sum: "$applications" },
+        },
+      },
       { $sort: { jobCount: -1, appCount: -1 } },
-      { $limit: 5 }
+      { $limit: 5 },
     ]);
 
     const topCompaniesList = dbTopCompanies.map((comp, i) => ({
       rank: i + 1,
       name: comp._id,
       jobs: `${comp.jobCount} jobs posted`,
-      applications: `${comp.appCount} applications`
+      applications: `${comp.appCount} applications`,
     }));
 
     // 9. FOOTER STATS
-    const [realTotalCourses, realActiveJobs, realAvgPayResult, realCoursesCreatedThisMonth, realJobsCreatedThisMonth] = await Promise.all([
+    const [
+      realTotalCourses,
+      realActiveJobs,
+      realAvgPayResult,
+      realCoursesCreatedThisMonth,
+      realJobsCreatedThisMonth,
+    ] = await Promise.all([
       Course.countDocuments(),
       Job.countDocuments({ status: "Active" }),
       Payment.aggregate([
         { $match: { status: "verified" } },
-        { $group: { _id: null, avg: { $avg: "$amount" } } }
+        { $group: { _id: null, avg: { $avg: "$amount" } } },
       ]),
-      Course.countDocuments({ createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }),
-      Job.countDocuments({ createdAt: { $gte: currentMonthRange.start, $lte: currentMonthRange.end } }),
+      Course.countDocuments({
+        createdAt: {
+          $gte: currentMonthRange.start,
+          $lte: currentMonthRange.end,
+        },
+      }),
+      Job.countDocuments({
+        createdAt: {
+          $gte: currentMonthRange.start,
+          $lte: currentMonthRange.end,
+        },
+      }),
     ]);
 
     const realAvgPay = realAvgPayResult[0]?.avg || 0;
@@ -419,20 +544,25 @@ export const getReportsAnalytics = async (req: Request, res: Response): Promise<
         footerStats,
         months: revenueMonths,
         weeks,
-      }
+      },
     });
-
   } catch (error: any) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch reports and analytics data"
+      message: error.message || "Failed to fetch reports and analytics data",
     });
   }
 };
 
-export const getPayments = async (req: Request, res: Response): Promise<void> => {
+export const getPayments = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
-    const { search, type, status, page, limit } = req.query as Record<string, string>;
+    const { search, type, status, page, limit } = req.query as Record<
+      string,
+      string
+    >;
 
     const pageNum = parseInt(page) || 1;
     const limitNum = parseInt(limit) || 10;
@@ -472,19 +602,19 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         $or: [
           { name: { $regex: search, $options: "i" } },
           { email: { $regex: search, $options: "i" } },
-        ]
+        ],
       }).select("_id");
-      const userIds = matchingUsers.map(u => u._id);
+      const userIds = matchingUsers.map((u) => u._id);
 
       const matchingCourses = await Course.find({
-        title: { $regex: search, $options: "i" }
+        title: { $regex: search, $options: "i" },
       }).select("_id");
-      const courseIds = matchingCourses.map(c => c._id);
+      const courseIds = matchingCourses.map((c) => c._id);
 
       const matchingInternships = await Internship.find({
-        title: { $regex: search, $options: "i" }
+        title: { $regex: search, $options: "i" },
       }).select("_id");
-      const internshipIds = matchingInternships.map(i => i._id);
+      const internshipIds = matchingInternships.map((i) => i._id);
 
       filter.$or = [
         { user: { $in: userIds } },
@@ -506,8 +636,13 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       .lean();
 
     const formattedPayments = rawPayments.map((p: any) => {
-      let typeOutput = p.type === "course" ? "Course" : (p.type === "internship" ? "Internship" : "Assessment");
-      
+      let typeOutput =
+        p.type === "course"
+          ? "Course"
+          : p.type === "internship"
+            ? "Internship"
+            : "Assessment";
+
       let item = "Jobseeker Registration Fee";
       if (p.user?.userType === "student") {
         item = "Student Registration Fee";
@@ -525,9 +660,14 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       }
 
       const name = p.user?.name || "Unknown User";
-      const initials = name.split(" ").map((n: string) => n[0]).join("").toUpperCase();
+      const initials = name
+        .split(" ")
+        .map((n: string) => n[0])
+        .join("")
+        .toUpperCase();
 
-      let statusStr: "Completed" | "Pending" | "Failed" | "Refunded" = "Pending";
+      let statusStr: "Completed" | "Pending" | "Failed" | "Refunded" =
+        "Pending";
       if (p.status === "verified") statusStr = "Completed";
       if (p.status === "failed") statusStr = "Failed";
       if (p.status === "refunded") statusStr = "Refunded";
@@ -535,7 +675,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
       const formattedDate = new Date(p.createdAt).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
-        year: "numeric"
+        year: "numeric",
       });
 
       return {
@@ -545,7 +685,7 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
         user: {
           name,
           email: p.user?.email || "",
-          avatar: initials
+          avatar: initials,
         },
         type: typeOutput,
         item,
@@ -563,7 +703,13 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
     });
 
     // Compute Stats
-    const [allPayments, totalPending, totalFailed, totalCompleted, totalRefunded] = await Promise.all([
+    const [
+      allPayments,
+      totalPending,
+      totalFailed,
+      totalCompleted,
+      totalRefunded,
+    ] = await Promise.all([
       Payment.find({ status: "verified" }).lean(),
       Payment.countDocuments({ status: "pending" }),
       Payment.countDocuments({ status: "failed" }),
@@ -620,10 +766,34 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
     ];
 
     const statusStats = [
-      { label: "Completed", count: totalCompleted, icon: "CheckCircle2", color: "text-emerald-600", bg: "bg-emerald-50" },
-      { label: "Pending", count: totalPending, icon: "Clock", color: "text-amber-500", bg: "bg-amber-50" },
-      { label: "Failed", count: totalFailed, icon: "XCircle", color: "text-red-500", bg: "bg-red-50" },
-      { label: "Refunded", count: totalRefunded, icon: "AlertTriangle", color: "text-orange-500", bg: "bg-orange-50" },
+      {
+        label: "Completed",
+        count: totalCompleted,
+        icon: "CheckCircle2",
+        color: "text-emerald-600",
+        bg: "bg-emerald-50",
+      },
+      {
+        label: "Pending",
+        count: totalPending,
+        icon: "Clock",
+        color: "text-amber-500",
+        bg: "bg-amber-50",
+      },
+      {
+        label: "Failed",
+        count: totalFailed,
+        icon: "XCircle",
+        color: "text-red-500",
+        bg: "bg-red-50",
+      },
+      {
+        label: "Refunded",
+        count: totalRefunded,
+        icon: "AlertTriangle",
+        color: "text-orange-500",
+        bg: "bg-orange-50",
+      },
     ];
 
     res.status(200).json({
@@ -640,7 +810,10 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
           {
             label: "Course Revenue",
             amount: courseRevenue,
-            percentage: totalRevenue > 0 ? parseFloat(((courseRevenue / totalRevenue) * 100).toFixed(1)) : 0,
+            percentage:
+              totalRevenue > 0
+                ? parseFloat(((courseRevenue / totalRevenue) * 100).toFixed(1))
+                : 0,
             icon: "BookOpen",
             color: "bg-emerald-500",
             iconColor: "text-emerald-600",
@@ -649,25 +822,32 @@ export const getPayments = async (req: Request, res: Response): Promise<void> =>
           {
             label: "Assessment Revenue",
             amount: assessmentRevenue,
-            percentage: totalRevenue > 0 ? parseFloat(((assessmentRevenue / totalRevenue) * 100).toFixed(1)) : 0,
+            percentage:
+              totalRevenue > 0
+                ? parseFloat(
+                    ((assessmentRevenue / totalRevenue) * 100).toFixed(1),
+                  )
+                : 0,
             icon: "FileText",
             color: "bg-purple-500",
             iconColor: "text-purple-600",
             iconBg: "bg-purple-50",
-          }
-        ]
-      }
+          },
+        ],
+      },
     });
-
   } catch (error: any) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch payments data"
+      message: error.message || "Failed to fetch payments data",
     });
   }
 };
 
-export const updatePaymentStatus = async (req: Request, res: Response): Promise<void> => {
+export const updatePaymentStatus = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -686,95 +866,147 @@ export const updatePaymentStatus = async (req: Request, res: Response): Promise<
     payment.status = status;
     await payment.save();
 
-    // ---- Send SMS if verified ----
+    // ---- Send SMS and Email if verified ----
     if (status === "verified" && payment.user) {
-      const User = require("../models/User").default;
-      const user = await User.findById(payment.user);
-      if (user && user.phone) {
-        const { sendPaymentSuccessSMS } = require("../services/msg91");
-        
-        let smsType: "registration" | "course" | null = null;
-        if (payment.type === "course" || payment.type === "internship") {
-          smsType = "course";
-        } else if (payment.type === "registration") {
-          smsType = "registration";
-        }
+      try {
+        const User = require("../models/User").default;
+        const user = await User.findById(payment.user);
+        if (user) {
+          const {
+            sendPaymentSuccessSMS,
+            sendPaymentSuccessEmail,
+          } = require("../services/msg91");
 
-        if (smsType) {
-          await sendPaymentSuccessSMS(user.phone, smsType, {
-            name: user.name || "User",
-            amount: payment.amount,
-            number: payment.utrNumber || payment._id.toString()
-          });
+          let smsType: "registration" | "course" | null = null;
+          let itemName = "Registration Fee";
+
+          if (payment.type === "course" || payment.type === "internship") {
+            smsType = "course";
+            if (payment.type === "course" && payment.courseId) {
+              const Course = require("../models/Course").default;
+              const course = await Course.findById(payment.courseId).lean();
+              if (course) itemName = course.title;
+            } else if (
+              payment.type === "internship" &&
+              (payment as any).internshipId
+            ) {
+              const Internship = require("../models/Internship").default;
+              const internship = await Internship.findById(
+                (payment as any).internshipId,
+              ).lean();
+              if (internship) itemName = internship.title;
+            }
+          } else if (payment.type === "registration") {
+            smsType = "registration";
+          }
+
+          if (user.phone && smsType) {
+            await sendPaymentSuccessSMS(user.phone, smsType, {
+              name: user.name || "User",
+              amount: payment.amount,
+              number: payment.utrNumber || payment._id.toString(),
+            });
+          }
+
+          if (user.email) {
+            await sendPaymentSuccessEmail(user.email, {
+              name: user.name || "User",
+              amount: payment.amount,
+              number: payment.utrNumber || payment._id.toString(),
+              item: itemName,
+            });
+          }
         }
+      } catch (err: any) {
+        console.warn(
+          `[Verification Notification Error] Failed to send success notifications: ${err.message}`,
+        );
       }
     }
 
     // If verified and type is course, enroll student
-    if (status === "verified" && payment.type === "course" && payment.courseId) {
+    if (
+      status === "verified" &&
+      payment.type === "course" &&
+      payment.courseId
+    ) {
       const Enrollment = require("../models/Enrollment").default;
       const Course = require("../models/Course").default;
 
       // Upsert enrollment
       await Enrollment.findOneAndUpdate(
         { courseId: payment.courseId, studentId: payment.user },
-        { 
-          courseId: payment.courseId, 
-          studentId: payment.user, 
+        {
+          courseId: payment.courseId,
+          studentId: payment.user,
           enrolledDate: new Date(),
-          status: "On Track"
+          status: "On Track",
         },
-        { upsert: true, new: true }
+        { upsert: true, new: true },
       );
 
       // Increment course enrolled count
       const course = await Course.findByIdAndUpdate(payment.courseId, {
-        $inc: { enrolled: 1 }
+        $inc: { enrolled: 1 },
       });
 
       // Log student activity
       const StudentActivity = require("../models/StudentActivity").default;
       await StudentActivity.create({
         studentId: payment.user,
-        text: `Approved enrollment in ${course ? course.title : "Course"}.`
+        text: `Approved enrollment in ${course ? course.title : "Course"}.`,
       });
     }
 
     // If verified and type is internship, approve registration
-    if (status === "verified" && payment.type === "internship" && (payment as any).internshipId) {
-      const InternshipApplication = require("../models/InternshipApplication").default;
+    if (
+      status === "verified" &&
+      payment.type === "internship" &&
+      (payment as any).internshipId
+    ) {
+      const InternshipApplication =
+        require("../models/InternshipApplication").default;
       await InternshipApplication.findOneAndUpdate(
-        { internshipId: (payment as any).internshipId, studentId: payment.user },
-        { status: "Registered", paymentId: payment._id }
+        {
+          internshipId: (payment as any).internshipId,
+          studentId: payment.user,
+        },
+        { status: "Registered", paymentId: payment._id },
       );
 
       // Log student activity
       const StudentActivity = require("../models/StudentActivity").default;
       await StudentActivity.create({
         studentId: payment.user,
-        text: `Approved registration payment for internship.`
+        text: `Approved registration payment for internship.`,
       });
     }
 
     res.json({
       success: true,
       message: `Payment status updated to ${status} successfully.`,
-      payment
+      payment,
     });
-
   } catch (error: any) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to update payment status"
+      message: error.message || "Failed to update payment status",
     });
   }
 };
 
-export const getAdminDashboard = async (req: Request, res: Response): Promise<void> => {
+export const getAdminDashboard = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
     const now = new Date();
     const startOfThisMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfToday = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+    );
 
     // 1. Overview Stats & Growth
     const [
@@ -785,16 +1017,22 @@ export const getAdminDashboard = async (req: Request, res: Response): Promise<vo
       totalCourses,
       coursesBeforeThisMonth,
       totalCompanies,
-      companiesBeforeThisMonth
+      companiesBeforeThisMonth,
     ] = await Promise.all([
       User.countDocuments(),
       User.countDocuments({ createdAt: { $lt: startOfThisMonth } }),
       Job.countDocuments({ status: "Active" }),
-      Job.countDocuments({ status: "Active", createdAt: { $lt: startOfThisMonth } }),
+      Job.countDocuments({
+        status: "Active",
+        createdAt: { $lt: startOfThisMonth },
+      }),
       Course.countDocuments(),
       Course.countDocuments({ createdAt: { $lt: startOfThisMonth } }),
       User.countDocuments({ userType: "agency" }),
-      User.countDocuments({ userType: "agency", createdAt: { $lt: startOfThisMonth } }),
+      User.countDocuments({
+        userType: "agency",
+        createdAt: { $lt: startOfThisMonth },
+      }),
     ]);
 
     const usersThisMonth = totalUsers - usersBeforeThisMonth;
@@ -802,7 +1040,10 @@ export const getAdminDashboard = async (req: Request, res: Response): Promise<vo
     const coursesThisMonth = totalCourses - coursesBeforeThisMonth;
     const companiesThisMonth = totalCompanies - companiesBeforeThisMonth;
 
-    const calculateGrowth = (thisMonth: number, beforeThisMonth: number): number => {
+    const calculateGrowth = (
+      thisMonth: number,
+      beforeThisMonth: number,
+    ): number => {
       if (beforeThisMonth === 0) {
         return thisMonth > 0 ? 100 : 0;
       }
@@ -833,17 +1074,13 @@ export const getAdminDashboard = async (req: Request, res: Response): Promise<vo
     ];
 
     // 2. Today's Summary
-    const [
-      newUsersToday,
-      newJobsToday,
-      applicationsToday,
-      enrollmentsToday
-    ] = await Promise.all([
-      User.countDocuments({ createdAt: { $gte: startOfToday } }),
-      Job.countDocuments({ createdAt: { $gte: startOfToday } }),
-      JobApplication.countDocuments({ createdAt: { $gte: startOfToday } }),
-      Enrollment.countDocuments({ enrolledDate: { $gte: startOfToday } }),
-    ]);
+    const [newUsersToday, newJobsToday, applicationsToday, enrollmentsToday] =
+      await Promise.all([
+        User.countDocuments({ createdAt: { $gte: startOfToday } }),
+        Job.countDocuments({ createdAt: { $gte: startOfToday } }),
+        JobApplication.countDocuments({ createdAt: { $gte: startOfToday } }),
+        Enrollment.countDocuments({ enrolledDate: { $gte: startOfToday } }),
+      ]);
 
     const todaySummary = [
       { label: "New Users", value: newUsersToday },
@@ -883,17 +1120,20 @@ export const getAdminDashboard = async (req: Request, res: Response): Promise<vo
   } catch (error: any) {
     res.status(500).json({
       success: false,
-      message: error.message || "Failed to fetch admin dashboard data"
+      message: error.message || "Failed to fetch admin dashboard data",
     });
   }
 };
 
 // PUT /api/admin/profile
-export const updateAdminProfile = async (req: AuthRequest, res: Response): Promise<void> => {
+export const updateAdminProfile = async (
+  req: AuthRequest,
+  res: Response,
+): Promise<void> => {
   try {
     const userId = req.user?.id;
     const { fullName, phone, username } = req.body;
-    
+
     const user = await User.findById(userId);
     if (!user) {
       res.status(404).json({ success: false, message: "User not found" });
@@ -904,13 +1144,23 @@ export const updateAdminProfile = async (req: AuthRequest, res: Response): Promi
     if (phone !== undefined) {
       const phoneRegex = /^\d{10}$/;
       if (phone && !phoneRegex.test(phone)) {
-        res.status(400).json({ success: false, message: "Phone number must be exactly 10 digits" });
+        res
+          .status(400)
+          .json({
+            success: false,
+            message: "Phone number must be exactly 10 digits",
+          });
         return;
       }
       if (phone) {
-        const existingPhone = await User.findOne({ phone, _id: { $ne: userId } });
+        const existingPhone = await User.findOne({
+          phone,
+          _id: { $ne: userId },
+        });
         if (existingPhone) {
-          res.status(409).json({ success: false, message: "Phone number already in use" });
+          res
+            .status(409)
+            .json({ success: false, message: "Phone number already in use" });
           return;
         }
       }
@@ -921,16 +1171,18 @@ export const updateAdminProfile = async (req: AuthRequest, res: Response): Promi
         if (username) {
           const taken = await User.findOne({ username });
           if (taken) {
-            res.status(409).json({ success: false, message: "Username already taken" });
+            res
+              .status(409)
+              .json({ success: false, message: "Username already taken" });
             return;
           }
         }
         user.username = username;
       }
     }
-    
+
     await user.save();
-    
+
     res.status(200).json({
       success: true,
       message: "Profile updated successfully",
@@ -939,7 +1191,7 @@ export const updateAdminProfile = async (req: AuthRequest, res: Response): Promi
         email: user.email,
         phone: user.phone,
         username: user.username,
-      }
+      },
     });
   } catch (error: any) {
     console.error("updateAdminProfile error:", error);
@@ -948,13 +1200,18 @@ export const updateAdminProfile = async (req: AuthRequest, res: Response): Promi
 };
 
 // ======================= REFUND PAYMENT =======================
-export const refundPayment = async (req: Request, res: Response): Promise<void> => {
+export const refundPayment = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
     const { id } = req.params;
     const { refundUtrNumber, refundReason } = req.body;
 
     if (!refundUtrNumber) {
-      res.status(400).json({ success: false, message: "Refund UTR Number is required" });
+      res
+        .status(400)
+        .json({ success: false, message: "Refund UTR Number is required" });
       return;
     }
 
@@ -966,7 +1223,12 @@ export const refundPayment = async (req: Request, res: Response): Promise<void> 
     }
 
     if (payment.status !== "verified") {
-      res.status(400).json({ success: false, message: "Only verified payments can be refunded" });
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "Only verified payments can be refunded",
+        });
       return;
     }
 
@@ -983,68 +1245,101 @@ export const refundPayment = async (req: Request, res: Response): Promise<void> 
       const Course = require("../models/Course").default;
       const StudentActivity = require("../models/StudentActivity").default;
 
-      await Enrollment.findOneAndDelete({ courseId: payment.courseId, studentId: payment.user });
-      await Course.findByIdAndUpdate(payment.courseId, { $inc: { enrolled: -1 } });
-      
+      await Enrollment.findOneAndDelete({
+        courseId: payment.courseId,
+        studentId: payment.user,
+      });
+      await Course.findByIdAndUpdate(payment.courseId, {
+        $inc: { enrolled: -1 },
+      });
+
       await StudentActivity.create({
         studentId: payment.user,
-        text: `Course enrollment removed due to payment refund.`
+        text: `Course enrollment removed due to payment refund.`,
       });
     }
 
     // Revoke internship access
-    if (payment.type === "internship" && (payment as any).internshipId && payment.user) {
-      const InternshipApplication = require("../models/InternshipApplication").default;
+    if (
+      payment.type === "internship" &&
+      (payment as any).internshipId &&
+      payment.user
+    ) {
+      const InternshipApplication =
+        require("../models/InternshipApplication").default;
       const StudentActivity = require("../models/StudentActivity").default;
 
       await InternshipApplication.findOneAndUpdate(
-        { internshipId: (payment as any).internshipId, studentId: payment.user },
-        { status: "Pending" } // Revert back to pending
+        {
+          internshipId: (payment as any).internshipId,
+          studentId: payment.user,
+        },
+        { status: "Pending" }, // Revert back to pending
       );
 
       await StudentActivity.create({
         studentId: payment.user,
-        text: `Internship registration reverted to pending due to payment refund.`
+        text: `Internship registration reverted to pending due to payment refund.`,
       });
     }
 
     // Send SMS & Email if user exists
-    // (Commented out temporarily to avoid MSG91 400 errors)
-    // if (payment.user) {
-    //   const User = require("../models/User").default;
-    //   const user = await User.findById(payment.user);
-    //   if (user) {
-    //     const { sendPaymentRefundSMS, sendPaymentRefundEmail } = require("../services/msg91");
-        
-    //     const variables = {
-    //       name: user.name || "User",
-    //       amount: payment.amount,
-    //       utr: refundUtrNumber
-    //     };
+    if (payment.user) {
+      try {
+        const User = require("../models/User").default;
+        const user = await User.findById(payment.user);
+        if (user) {
+          const {
+            sendPaymentRefundSMS,
+            sendPaymentRefundEmail,
+          } = require("../services/msg91");
 
-    //     if (user.phone) {
-    //       await sendPaymentRefundSMS(user.phone, variables);
-    //     }
-    //     if (user.email) {
-    //       await sendPaymentRefundEmail(user.email, variables);
-    //     }
-    //   }
-    // }
+          const variables = {
+            name: user.name || "User",
+            amount: payment.amount,
+            utr: refundUtrNumber,
+          };
 
-    res.status(200).json({ success: true, message: "Payment refunded successfully" });
+          if (user.phone) {
+            await sendPaymentRefundSMS(user.phone, variables);
+          }
+          if (user.email) {
+            await sendPaymentRefundEmail(user.email, variables);
+          }
+        }
+      } catch (err: any) {
+        console.warn(
+          `[Refund Execution Notification Error] Failed to send refund notifications: ${err.message}`,
+        );
+      }
+    }
+
+    res
+      .status(200)
+      .json({ success: true, message: "Payment refunded successfully" });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message || "Failed to refund payment" });
+    res
+      .status(500)
+      .json({
+        success: false,
+        message: error.message || "Failed to refund payment",
+      });
   }
 };
 
 // ======================= REJECT REFUND =======================
-export const rejectRefund = async (req: Request, res: Response): Promise<void> => {
+export const rejectRefund = async (
+  req: Request,
+  res: Response,
+): Promise<void> => {
   try {
     const { id } = req.params;
     const { rejectReason } = req.body;
 
     if (!rejectReason) {
-      res.status(400).json({ success: false, message: "Rejection reason is required" });
+      res
+        .status(400)
+        .json({ success: false, message: "Rejection reason is required" });
       return;
     }
 
@@ -1056,7 +1351,12 @@ export const rejectRefund = async (req: Request, res: Response): Promise<void> =
     }
 
     if (payment.refundStatus !== "requested") {
-      res.status(400).json({ success: false, message: "No refund requested for this payment" });
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "No refund requested for this payment",
+        });
       return;
     }
 
@@ -1064,8 +1364,19 @@ export const rejectRefund = async (req: Request, res: Response): Promise<void> =
     payment.refundRejectReason = rejectReason;
     await payment.save();
 
-    res.status(200).json({ success: true, message: "Refund request rejected successfully", payment });
+    res
+      .status(200)
+      .json({
+        success: true,
+        message: "Refund request rejected successfully",
+        payment,
+      });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message || "Failed to reject refund" });
+    res
+      .status(500)
+      .json({
+        success: false,
+        message: error.message || "Failed to reject refund",
+      });
   }
 };

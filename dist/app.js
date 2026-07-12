@@ -52,6 +52,7 @@ app.use("/api/admin/certificates", certificateRoutes_1.default);
 app.use("/api/admin/web-management", auth_1.protect, (0, auth_1.requireRole)("admin"), webManagementRoutes_1.default);
 app.use("/api/agency", agencyRoutes_1.default);
 app.use("/api/jobseeker", jobseekerRoutes_1.default);
+app.use("/api/learner", jobseekerRoutes_1.default);
 app.use("/api/student", studentRoutes_1.default);
 app.use("/api/internships", internshipRoutes_1.default);
 app.use("/api/categories", categoryRoutes_1.default);

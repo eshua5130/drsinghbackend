@@ -34,9 +34,17 @@ export const checkoutCourse = async (
 
     // Check if free course
     if (Number(amount) === 0 || course.price === 0) {
-      const existingEnrollment = await Enrollment.findOne({ courseId: course._id, studentId: req.user!.id });
+      const existingEnrollment = await Enrollment.findOne({
+        courseId: course._id,
+        studentId: req.user!.id,
+      });
       if (existingEnrollment) {
-        res.status(400).json({ success: false, message: "You are already enrolled in this course." });
+        res
+          .status(400)
+          .json({
+            success: false,
+            message: "You are already enrolled in this course.",
+          });
         return;
       }
 
@@ -56,18 +64,16 @@ export const checkoutCourse = async (
       res.status(201).json({
         success: true,
         message: "Successfully enrolled in free course.",
-        isFree: true
+        isFree: true,
       });
       return;
     }
 
     if (!utrNumber || !utrNumber.trim()) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "Transaction ID / UTR number is required",
-        });
+      res.status(400).json({
+        success: false,
+        message: "Transaction ID / UTR number is required",
+      });
       return;
     }
 
@@ -89,12 +95,10 @@ export const checkoutCourse = async (
     // Process receipt file upload
     const receiptFile = (req.files as any)?.receipt?.[0];
     if (!receiptFile) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "Payment receipt screenshot is required",
-        });
+      res.status(400).json({
+        success: false,
+        message: "Payment receipt screenshot is required",
+      });
       return;
     }
 
@@ -123,6 +127,33 @@ export const checkoutCourse = async (
       studentId: req.user!.id,
       text: `Successfully enrolled in ${course.title} and submitted payment proof.`,
     });
+
+    // Send payment submission notification
+    try {
+      const User = require("../models/User").default;
+      const user = await User.findById(req.user!.id);
+      if (user) {
+        const {
+          sendPaymentSubmitSMS,
+          sendPaymentSubmitEmail,
+        } = require("../services/msg91");
+        const notificationVars = {
+          name: user.name || "User",
+          amount: Number(amount),
+          item: course.title,
+        };
+        if (user.phone) {
+          await sendPaymentSubmitSMS(user.phone, notificationVars);
+        }
+        if (user.email) {
+          await sendPaymentSubmitEmail(user.email, notificationVars);
+        }
+      }
+    } catch (err: any) {
+      console.warn(
+        `[Checkout Notification Error] Failed to send submission notifications: ${err.message}`,
+      );
+    }
 
     res.status(201).json({
       success: true,
@@ -376,12 +407,10 @@ export const completeStudentLesson = async (
       studentId: req.user!.id,
     });
     if (!enrollment) {
-      res
-        .status(404)
-        .json({
-          success: false,
-          message: "Enrollment not found for this course.",
-        });
+      res.status(404).json({
+        success: false,
+        message: "Enrollment not found for this course.",
+      });
       return;
     }
 
@@ -411,7 +440,10 @@ export const completeStudentLesson = async (
 
     // Calculate progress — count only lessons that belong to active modules
     const moduleIds = await CourseModule.find({ courseId: id }).distinct("_id");
-    const totalLessons = await CourseLesson.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
+    const totalLessons = await CourseLesson.countDocuments({
+      courseId: id,
+      moduleId: { $in: moduleIds },
+    });
     if (totalLessons > 0) {
       const prevProgress = enrollment.progress;
       enrollment.progress = Math.round(
@@ -440,12 +472,10 @@ export const completeStudentLesson = async (
       lastAccessedLesson: enrollment.lastAccessedLesson.toString(),
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to mark lesson complete",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to mark lesson complete",
+    });
   }
 };
 
@@ -462,7 +492,12 @@ export const completeWorkshop = async (
       studentId: req.user!.id,
     });
     if (!enrollment) {
-      res.status(404).json({ success: false, message: "Enrollment not found for this workshop." });
+      res
+        .status(404)
+        .json({
+          success: false,
+          message: "Enrollment not found for this workshop.",
+        });
       return;
     }
 
@@ -481,7 +516,12 @@ export const completeWorkshop = async (
 
     res.json({ success: true, message: "Workshop marked as complete." });
   } catch (error: any) {
-    res.status(500).json({ success: false, message: error.message || "Failed to mark workshop complete" });
+    res
+      .status(500)
+      .json({
+        success: false,
+        message: error.message || "Failed to mark workshop complete",
+      });
   }
 };
 
@@ -497,12 +537,10 @@ export const accessStudentLesson = async (
       studentId: req.user!.id,
     });
     if (!enrollment) {
-      res
-        .status(404)
-        .json({
-          success: false,
-          message: "Enrollment not found for this course.",
-        });
+      res.status(404).json({
+        success: false,
+        message: "Enrollment not found for this course.",
+      });
       return;
     }
 
@@ -516,12 +554,10 @@ export const accessStudentLesson = async (
       lastAccessedLesson: enrollment.lastAccessedLesson.toString(),
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to update last accessed lesson",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to update last accessed lesson",
+    });
   }
 };
 
@@ -576,12 +612,10 @@ export const getLessonQuestions = async (
       studentId: req.user!.id,
     });
     if (!enrolled) {
-      res
-        .status(403)
-        .json({
-          success: false,
-          message: "Enroll in this course to access assessments.",
-        });
+      res.status(403).json({
+        success: false,
+        message: "Enroll in this course to access assessments.",
+      });
       return;
     }
 
@@ -605,12 +639,10 @@ export const getLessonQuestions = async (
       total: shuffledQuestions.length,
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to fetch questions",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch questions",
+    });
   }
 };
 
@@ -639,12 +671,10 @@ export const submitAssessment = async (
       .sort("order")
       .lean();
     if (questions.length === 0) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "No questions found for this assessment.",
-        });
+      res.status(400).json({
+        success: false,
+        message: "No questions found for this assessment.",
+      });
       return;
     }
 
@@ -700,8 +730,13 @@ export const submitAssessment = async (
       enrollment.lastAccessedLesson = lessonObjectId;
 
       // Recalculate progress — count only lessons in active modules
-      const moduleIds = await CourseModule.find({ courseId: id }).distinct("_id");
-      const totalLessons = await CourseLesson.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
+      const moduleIds = await CourseModule.find({ courseId: id }).distinct(
+        "_id",
+      );
+      const totalLessons = await CourseLesson.countDocuments({
+        courseId: id,
+        moduleId: { $in: moduleIds },
+      });
       if (totalLessons > 0) {
         const prevProgress = enrollment.progress;
         enrollment.progress = Math.round(
@@ -737,12 +772,10 @@ export const submitAssessment = async (
       ),
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to submit assessment",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to submit assessment",
+    });
   }
 };
 
@@ -791,12 +824,10 @@ export const getStudentAssignedTests = async (
       })),
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to fetch student assigned tests",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch student assigned tests",
+    });
   }
 };
 
@@ -851,12 +882,10 @@ export const getStudentAssignedTestById = async (
       },
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to fetch assigned test details",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch assigned test details",
+    });
   }
 };
 
@@ -902,12 +931,10 @@ export const getStudentAssignedTestQuestions = async (
       questions: shuffledQuestions,
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to fetch questions",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch questions",
+    });
   }
 };
 
@@ -932,12 +959,10 @@ export const submitStudentAssignedTest = async (
     }
 
     if (assignment.status === "Completed") {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "This test has already been completed",
-        });
+      res.status(400).json({
+        success: false,
+        message: "This test has already been completed",
+      });
       return;
     }
 
@@ -1026,12 +1051,10 @@ export const submitStudentAssignedTest = async (
       },
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to submit skill test",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to submit skill test",
+    });
   }
 };
 
@@ -1052,12 +1075,10 @@ export const requestRetake = async (
     }
 
     if (assignment.status !== "Completed") {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "Only completed tests can be requested for retake",
-        });
+      res.status(400).json({
+        success: false,
+        message: "Only completed tests can be requested for retake",
+      });
       return;
     }
 
@@ -1069,12 +1090,10 @@ export const requestRetake = async (
       message: "Retake requested successfully",
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to request retake",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to request retake",
+    });
   }
 };
 
@@ -1161,12 +1180,10 @@ export const getStudentCertificates = async (
       })),
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to fetch certificates",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch certificates",
+    });
   }
 };
 
@@ -1283,12 +1300,10 @@ export const getStudentDashboard = async (
       },
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to fetch dashboard data",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to fetch dashboard data",
+    });
   }
 };
 
@@ -1302,12 +1317,10 @@ export const rateCourse = async (
     const { rating, comment } = req.body;
 
     if (!rating || rating < 1 || rating > 5) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "Rating must be a number between 1 and 5",
-        });
+      res.status(400).json({
+        success: false,
+        message: "Rating must be a number between 1 and 5",
+      });
       return;
     }
 
@@ -1316,21 +1329,26 @@ export const rateCourse = async (
       studentId: req.user!.id,
     });
     if (!enrollment) {
-      res
-        .status(404)
-        .json({
-          success: false,
-          message: "Enrollment not found for this course.",
-        });
+      res.status(404).json({
+        success: false,
+        message: "Enrollment not found for this course.",
+      });
       return;
     }
 
     // Re-derive progress from module-scoped lesson count to handle stale values
     if (enrollment.status !== "Completed" || enrollment.progress < 100) {
-      const moduleIds = await CourseModule.find({ courseId: id }).distinct("_id");
-      const totalLessons = await CourseLesson.countDocuments({ courseId: id, moduleId: { $in: moduleIds } });
+      const moduleIds = await CourseModule.find({ courseId: id }).distinct(
+        "_id",
+      );
+      const totalLessons = await CourseLesson.countDocuments({
+        courseId: id,
+        moduleId: { $in: moduleIds },
+      });
       if (totalLessons > 0) {
-        const recalculated = Math.round((enrollment.completedLessons.length / totalLessons) * 100);
+        const recalculated = Math.round(
+          (enrollment.completedLessons.length / totalLessons) * 100,
+        );
         if (recalculated === 100) {
           enrollment.progress = 100;
           enrollment.status = "Completed";
@@ -1340,12 +1358,10 @@ export const rateCourse = async (
     }
 
     if (enrollment.status !== "Completed" && enrollment.progress < 100) {
-      res
-        .status(400)
-        .json({
-          success: false,
-          message: "You must complete the course or workshop before rating it.",
-        });
+      res.status(400).json({
+        success: false,
+        message: "You must complete the course or workshop before rating it.",
+      });
       return;
     }
 
@@ -1380,11 +1396,9 @@ export const rateCourse = async (
       ratingComment: enrollment.ratingComment,
     });
   } catch (error: any) {
-    res
-      .status(500)
-      .json({
-        success: false,
-        message: error.message || "Failed to rate course",
-      });
+    res.status(500).json({
+      success: false,
+      message: error.message || "Failed to rate course",
+    });
   }
 };

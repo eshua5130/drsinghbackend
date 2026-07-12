@@ -18,6 +18,11 @@ exports.sendCourseAnnouncementBatch = sendCourseAnnouncementBatch;
 exports.sendPaymentSuccessSMS = sendPaymentSuccessSMS;
 exports.sendPaymentRefundSMS = sendPaymentRefundSMS;
 exports.sendPaymentRefundEmail = sendPaymentRefundEmail;
+exports.sendPaymentSubmitSMS = sendPaymentSubmitSMS;
+exports.sendPaymentSubmitEmail = sendPaymentSubmitEmail;
+exports.sendPaymentSuccessEmail = sendPaymentSuccessEmail;
+exports.sendRefundRequestSMS = sendRefundRequestSMS;
+exports.sendRefundRequestEmail = sendRefundRequestEmail;
 const MSG91_BASE = "https://control.msg91.com/api/v5/otp";
 /**
  * Send an OTP SMS to the given Indian mobile number via MSG91.
@@ -41,7 +46,7 @@ async function sendOtpViaMSG91(mobile, customOtp) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
     });
-    const data = await response.json();
+    const data = (await response.json());
     if (data.type !== "success") {
         throw new Error(`MSG91 send OTP failed: ${data.message}`);
     }
@@ -67,7 +72,7 @@ async function verifyOtpViaMSG91(mobile, otp) {
             "Content-Type": "application/json",
         },
     });
-    const data = await response.json();
+    const data = (await response.json());
     if (data.type !== "success") {
         // Map common MSG91 error messages to user-friendly ones
         const msg = data.message?.toLowerCase() ?? "";
@@ -99,22 +104,22 @@ async function sendEmailOtpViaMSG91(email, otp) {
         recipients: [
             {
                 to: [{ email: email.trim() }],
-                variables: { otp }
-            }
+                variables: { otp },
+            },
         ],
         from: { name: fromName, email: fromEmail },
         domain: domain,
-        template_id: templateId
+        template_id: templateId,
     };
     const response = await fetch(url, {
         method: "POST",
         headers: {
             authkey: authKey,
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
         },
-        body: JSON.stringify(body)
+        body: JSON.stringify(body),
     });
-    const data = await response.json();
+    const data = (await response.json());
     if (data.type !== "success") {
         throw new Error(`MSG91 send email OTP failed: ${data.message}`);
     }
@@ -175,20 +180,20 @@ async function sendPaymentSuccessSMS(mobile, templateType, variables) {
         recipients: [
             {
                 mobiles: mobileWithCC,
-                ...variables
-            }
-        ]
+                ...variables,
+            },
+        ],
     };
     try {
         const response = await fetch(url, {
             method: "POST",
             headers: {
                 authkey: authKey,
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
             },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
         });
-        const data = await response.json();
+        const data = (await response.json());
         if (data.type === "error" || data.hasError) {
             console.warn(`[MSG91] send payment SMS failed: ${data.message || JSON.stringify(data)}`);
         }
@@ -218,20 +223,20 @@ async function sendPaymentRefundSMS(mobile, variables) {
         recipients: [
             {
                 mobiles: mobileWithCC,
-                ...variables
-            }
-        ]
+                ...variables,
+            },
+        ],
     };
     try {
         const response = await fetch(url, {
             method: "POST",
             headers: {
                 authkey: authKey,
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
             },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
         });
-        const data = await response.json();
+        const data = (await response.json());
         if (data.type === "error" || data.hasError) {
             console.warn(`[MSG91] send refund SMS failed: ${data.message || JSON.stringify(data)}`);
         }
@@ -261,23 +266,23 @@ async function sendPaymentRefundEmail(email, variables) {
         recipients: [
             {
                 to: [{ email: email.trim() }],
-                variables: variables
-            }
+                variables: variables,
+            },
         ],
         from: { name: fromName, email: fromEmail },
         domain: domain,
-        template_id: templateId
+        template_id: templateId,
     };
     try {
         const response = await fetch(url, {
             method: "POST",
             headers: {
                 authkey: authKey,
-                "Content-Type": "application/json"
+                "Content-Type": "application/json",
             },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
         });
-        const data = await response.json();
+        const data = (await response.json());
         if (data.type !== "success") {
             console.warn(`[MSG91] send refund email failed: ${data.message}`);
         }
@@ -287,6 +292,230 @@ async function sendPaymentRefundEmail(email, variables) {
     }
     catch (err) {
         console.warn(`[MSG91] send refund email error: ${err.message}`);
+    }
+}
+/**
+ * Send payment submission SMS confirmation to user.
+ */
+async function sendPaymentSubmitSMS(mobile, variables) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = process.env.MSG91_SMS_PAYMENT_SUBMIT_TEMPLATE;
+    if (!authKey || !templateId) {
+        console.warn(`[MSG91] Payment Submit SMS not configured. Add MSG91_SMS_PAYMENT_SUBMIT_TEMPLATE in .env`);
+        return;
+    }
+    const mobileWithCC = `91${mobile.trim()}`;
+    const url = "https://control.msg91.com/api/v5/flow/";
+    const body = {
+        template_id: templateId,
+        short_url: "0",
+        recipients: [
+            {
+                mobiles: mobileWithCC,
+                ...variables,
+            },
+        ],
+    };
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                authkey: authKey,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+        });
+        const data = (await response.json());
+        if (data.type === "error" || data.hasError) {
+            console.warn(`[MSG91] send payment submit SMS failed: ${data.message || JSON.stringify(data)}`);
+        }
+        else {
+            console.log(`[SMS] Sent payment submit SMS confirmation to ${mobile}`);
+        }
+    }
+    catch (err) {
+        console.warn(`[MSG91] send payment submit SMS error: ${err.message}`);
+    }
+}
+/**
+ * Send payment submission Email confirmation to user.
+ */
+async function sendPaymentSubmitEmail(email, variables) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = process.env.MSG91_EMAIL_PAYMENT_SUBMIT_TEMPLATE;
+    if (!authKey || !templateId) {
+        console.warn(`[MSG91] Payment Submit Email not configured. Add MSG91_EMAIL_PAYMENT_SUBMIT_TEMPLATE in .env`);
+        return;
+    }
+    const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+    const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+    const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
+    const url = "https://control.msg91.com/api/v5/email/send";
+    const body = {
+        recipients: [
+            {
+                to: [{ email: email.trim() }],
+                variables: variables,
+            },
+        ],
+        from: { name: fromName, email: fromEmail },
+        domain: domain,
+        template_id: templateId,
+    };
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                authkey: authKey,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+        });
+        const data = (await response.json());
+        if (data.type !== "success") {
+            console.warn(`[MSG91] send payment submit email failed: ${data.message}`);
+        }
+        else {
+            console.log(`[Email] Sent payment submit email confirmation to ${email}`);
+        }
+    }
+    catch (err) {
+        console.warn(`[MSG91] send payment submit email error: ${err.message}`);
+    }
+}
+/**
+ * Send payment success Email confirmation to user.
+ */
+async function sendPaymentSuccessEmail(email, variables) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = process.env.MSG91_EMAIL_PAYMENT_SUCCESS_TEMPLATE;
+    if (!authKey || !templateId) {
+        console.warn(`[MSG91] Payment Success Email not configured. Add MSG91_EMAIL_PAYMENT_SUCCESS_TEMPLATE in .env`);
+        return;
+    }
+    const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+    const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+    const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
+    const url = "https://control.msg91.com/api/v5/email/send";
+    const body = {
+        recipients: [
+            {
+                to: [{ email: email.trim() }],
+                variables: variables,
+            },
+        ],
+        from: { name: fromName, email: fromEmail },
+        domain: domain,
+        template_id: templateId,
+    };
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                authkey: authKey,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+        });
+        const data = (await response.json());
+        if (data.type !== "success") {
+            console.warn(`[MSG91] send payment success email failed: ${data.message}`);
+        }
+        else {
+            console.log(`[Email] Sent payment success email confirmation to ${email}`);
+        }
+    }
+    catch (err) {
+        console.warn(`[MSG91] send payment success email error: ${err.message}`);
+    }
+}
+/**
+ * Send refund request SMS confirmation to user.
+ */
+async function sendRefundRequestSMS(mobile, variables) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = process.env.MSG91_SMS_REFUND_REQUEST_TEMPLATE;
+    if (!authKey || !templateId) {
+        console.warn(`[MSG91] Refund Request SMS not configured. Add MSG91_SMS_REFUND_REQUEST_TEMPLATE in .env`);
+        return;
+    }
+    const mobileWithCC = `91${mobile.trim()}`;
+    const url = "https://control.msg91.com/api/v5/flow/";
+    const body = {
+        template_id: templateId,
+        short_url: "0",
+        recipients: [
+            {
+                mobiles: mobileWithCC,
+                ...variables,
+            },
+        ],
+    };
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                authkey: authKey,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+        });
+        const data = (await response.json());
+        if (data.type === "error" || data.hasError) {
+            console.warn(`[MSG91] send refund request SMS failed: ${data.message || JSON.stringify(data)}`);
+        }
+        else {
+            console.log(`[SMS] Sent refund request SMS confirmation to ${mobile}`);
+        }
+    }
+    catch (err) {
+        console.warn(`[MSG91] send refund request SMS error: ${err.message}`);
+    }
+}
+/**
+ * Send refund request Email confirmation to user.
+ */
+async function sendRefundRequestEmail(email, variables) {
+    const authKey = process.env.MSG91_AUTH_KEY;
+    const templateId = process.env.MSG91_EMAIL_REFUND_REQUEST_TEMPLATE;
+    if (!authKey || !templateId) {
+        console.warn(`[MSG91] Refund Request Email not configured. Add MSG91_EMAIL_REFUND_REQUEST_TEMPLATE in .env`);
+        return;
+    }
+    const domain = process.env.MSG91_DOMAIN || "sdtacademy.com";
+    const fromEmail = process.env.MSG91_FROM_EMAIL || "director@sdtacademy.com";
+    const fromName = process.env.MSG91_FROM_NAME || "SDT Academy";
+    const url = "https://control.msg91.com/api/v5/email/send";
+    const body = {
+        recipients: [
+            {
+                to: [{ email: email.trim() }],
+                variables: variables,
+            },
+        ],
+        from: { name: fromName, email: fromEmail },
+        domain: domain,
+        template_id: templateId,
+    };
+    try {
+        const response = await fetch(url, {
+            method: "POST",
+            headers: {
+                authkey: authKey,
+                "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+        });
+        const data = (await response.json());
+        if (data.type !== "success") {
+            console.warn(`[MSG91] send refund request email failed: ${data.message}`);
+        }
+        else {
+            console.log(`[Email] Sent refund request email confirmation to ${email}`);
+        }
+    }
+    catch (err) {
+        console.warn(`[MSG91] send refund request email error: ${err.message}`);
     }
 }
 //# sourceMappingURL=msg91.js.map

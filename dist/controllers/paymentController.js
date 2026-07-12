@@ -15,7 +15,11 @@ const getMyPayments = async (req, res) => {
             .lean();
         const formattedPayments = payments.map((p) => {
             let item = "Registration Fee";
-            let typeOutput = p.type === "course" ? "Course" : (p.type === "internship" ? "Internship" : "Assessment");
+            let typeOutput = p.type === "course"
+                ? "Course"
+                : p.type === "internship"
+                    ? "Internship"
+                    : "Assessment";
             let coursePrice = 1000;
             if (p.type === "course" && p.courseId) {
                 item = p.courseId.title;
@@ -46,7 +50,9 @@ const getMyPayments = async (req, res) => {
         res.json({ success: true, payments: formattedPayments });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Server Error" });
+        res
+            .status(500)
+            .json({ success: false, message: error.message || "Server Error" });
     }
 };
 exports.getMyPayments = getMyPayments;
@@ -56,7 +62,12 @@ const requestRefund = async (req, res) => {
         const { id } = req.params;
         const { reason, accountDetails } = req.body;
         if (!reason || !accountDetails) {
-            res.status(400).json({ success: false, message: "Reason and Account Details are required" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Reason and Account Details are required",
+            });
             return;
         }
         const payment = await Payment_1.default.findOne({ _id: id, user: userId });
@@ -65,15 +76,31 @@ const requestRefund = async (req, res) => {
             return;
         }
         if (payment.status !== "verified") {
-            res.status(400).json({ success: false, message: "Only completed payments can be refunded" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Only completed payments can be refunded",
+            });
             return;
         }
         if (payment.type === "registration") {
-            res.status(400).json({ success: false, message: "Registration and Assessment fees are non-refundable" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Registration and Assessment fees are non-refundable",
+            });
             return;
         }
-        if (payment.refundStatus === "requested" || payment.refundStatus === "rejected") {
-            res.status(400).json({ success: false, message: "Refund already processed or requested" });
+        if (payment.refundStatus === "requested" ||
+            payment.refundStatus === "rejected") {
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Refund already processed or requested",
+            });
             return;
         }
         // Check 7-day window
@@ -82,17 +109,63 @@ const requestRefund = async (req, res) => {
         const diffTime = Math.abs(currentDate.getTime() - paymentDate.getTime());
         const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
         if (diffDays > 7) {
-            res.status(400).json({ success: false, message: "Refund requests are only allowed within 7 days of payment" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Refund requests are only allowed within 7 days of payment",
+            });
             return;
         }
         payment.refundStatus = "requested";
         payment.refundRequestReason = reason;
         payment.refundAccountDetails = accountDetails;
         await payment.save();
-        res.json({ success: true, message: "Refund requested successfully", payment });
+        // Send refund request notifications
+        try {
+            const User = require("../models/User").default;
+            const user = await User.findById(userId);
+            if (user) {
+                let itemName = "Registration Fee";
+                if (payment.type === "course" && payment.courseId) {
+                    const Course = require("../models/Course").default;
+                    const course = await Course.findById(payment.courseId).lean();
+                    if (course)
+                        itemName = course.title;
+                }
+                else if (payment.type === "internship" && payment.internshipId) {
+                    const Internship = require("../models/Internship").default;
+                    const internship = await Internship.findById(payment.internshipId).lean();
+                    if (internship)
+                        itemName = internship.title;
+                }
+                const { sendRefundRequestSMS, sendRefundRequestEmail, } = require("../services/msg91");
+                const notificationVars = {
+                    name: user.name || "User",
+                    amount: payment.amount,
+                    item: itemName,
+                };
+                if (user.phone) {
+                    await sendRefundRequestSMS(user.phone, notificationVars);
+                }
+                if (user.email) {
+                    await sendRefundRequestEmail(user.email, notificationVars);
+                }
+            }
+        }
+        catch (err) {
+            console.warn(`[Refund Request Notification Error] Failed to send notifications: ${err.message}`);
+        }
+        res.json({
+            success: true,
+            message: "Refund requested successfully",
+            payment,
+        });
     }
     catch (error) {
-        res.status(500).json({ success: false, message: error.message || "Server Error" });
+        res
+            .status(500)
+            .json({ success: false, message: error.message || "Server Error" });
     }
 };
 exports.requestRefund = requestRefund;

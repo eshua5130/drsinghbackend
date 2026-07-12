@@ -252,7 +252,8 @@ const login = async (req, res) => {
             return;
         }
         // Enforce portal match — prevents a student logging into the agency portal
-        if (user.userType !== portal) {
+        const resolvedPortal = portal === "learner" ? "jobseeker" : portal;
+        if (user.userType !== resolvedPortal) {
             res.status(403).json({
                 success: false,
                 message: `This account does not have access to the ${portal} portal`,
