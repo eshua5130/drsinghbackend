@@ -6,7 +6,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.requirePermission = exports.requireSuperAdmin = exports.requireRole = exports.protect = void 0;
 const jsonwebtoken_1 = __importDefault(require("jsonwebtoken"));
 const Role_1 = __importDefault(require("../models/Role"));
-const redisClient_1 = __importDefault(require("../config/redisClient"));
+const BlacklistedToken_1 = __importDefault(require("../models/BlacklistedToken"));
 const protect = async (req, res, next) => {
     const authHeader = req.headers.authorization;
     let token;
@@ -21,8 +21,8 @@ const protect = async (req, res, next) => {
         return;
     }
     try {
-        // Check if token is blacklisted in Redis
-        const isBlacklisted = await redisClient_1.default.get(`blacklist:${token}`);
+        // Check if token is blacklisted in MongoDB
+        const isBlacklisted = await BlacklistedToken_1.default.findOne({ token });
         if (isBlacklisted) {
             res.status(401).json({ success: false, message: "Session expired. Please log in again.", code: "UNAUTHORIZED_SESSION" });
             return;

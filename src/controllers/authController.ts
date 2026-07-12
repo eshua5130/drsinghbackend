@@ -8,7 +8,9 @@ import generateToken from "../utils/generateToken";
 import { AuthRequest } from "../types";
 import AgencyProfile from "../models/AgencyProfile";
 import { sendEmailOtpViaMSG91 } from "../services/msg91";
-import redisClient from "../config/redisClient";
+import SignupOtp from "../models/SignupOtp";
+import PasswordResetOtp from "../models/PasswordResetOtp";
+import BlacklistedToken from "../models/BlacklistedToken";
 
 // POST /api/auth/register-admin  — create first/additional admin using a secret key
 export const registerAdmin = async (
@@ -152,9 +154,12 @@ export const sendSignupOtp = async (
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
 
-    // Save OTP to Redis with 5-minute expiration
-    const redisKey = `signupOtp:${email.toLowerCase()}`;
-    await redisClient.set(redisKey, otp, "EX", 300);
+    // Save OTP to MongoDB with 5-minute expiration
+    await SignupOtp.findOneAndUpdate(
+      { email: email.toLowerCase() },
+      { otp, createdAt: new Date() },
+      { upsert: true, new: true }
+    );
 
     try {
       await sendEmailOtpViaMSG91(email, otp);
@@ -200,11 +205,10 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       return;
     }
 
-    // Verify OTP first from Redis
-    const redisKey = `signupOtp:${email.toLowerCase()}`;
-    const cachedOtp = await redisClient.get(redisKey);
+    // Verify OTP first from MongoDB
+    const otpRecord = await SignupOtp.findOne({ email: email.toLowerCase() });
     
-    if (!cachedOtp || cachedOtp !== otp) {
+    if (!otpRecord || otpRecord.otp !== otp) {
       res.status(400).json({ success: false, message: "Invalid or expired OTP" });
       return;
     }
@@ -230,8 +234,8 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
-    // Delete verified OTP record from Redis
-    await redisClient.del(redisKey);
+    // Delete verified OTP record from MongoDB
+    await SignupOtp.deleteOne({ email: email.toLowerCase() });
 
     const resolvedPortal = portal === "student" ? "student" : "jobseeker";
 
@@ -244,7 +248,12 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       status: "pending",
       isEmailVerified: true,
     });
-    await JobseekerProfile.create({ user: user._id, phone, registrationStep: 1, registrationCompleted: false });
+    await JobseekerProfile.create({
+      user: user._id,
+      phone,
+      registrationStep: 1,
+      registrationCompleted: resolvedPortal === "student",
+    });
 
     const token = generateToken({
       id: user._id.toString(),
@@ -521,10 +530,13 @@ export const forgotPassword = async (
     }
 
     const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const redisKey = `pwdResetOtp:${normalizedEmail}`;
     
-    // Store OTP in Redis for 10 minutes
-    await redisClient.set(redisKey, otp, "EX", 600);
+    // Store OTP in MongoDB for 10 minutes
+    await PasswordResetOtp.findOneAndUpdate(
+      { email: normalizedEmail },
+      { otp, createdAt: new Date() },
+      { upsert: true, new: true }
+    );
 
     console.log(`[DEV] Password reset OTP for ${normalizedEmail}: ${otp}`);
 
@@ -560,21 +572,22 @@ export const verifyOtp = async (req: Request, res: Response): Promise<void> => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const redisKey = `pwdResetOtp:${normalizedEmail}`;
-    const cachedOtp = await redisClient.get(redisKey);
+    const otpRecord = await PasswordResetOtp.findOne({ email: normalizedEmail });
 
-    if (!cachedOtp) {
+    if (!otpRecord) {
       res.status(400).json({ success: false, message: "Invalid or expired OTP" });
       return;
     }
 
-    if (cachedOtp !== otp) {
+    if (otpRecord.otp !== otp) {
       res.status(400).json({ success: false, message: "Invalid OTP" });
       return;
     }
 
-    // Mark as verified in Redis by updating the key value to "VERIFIED" and resetting TTL to 10 mins
-    await redisClient.set(redisKey, "VERIFIED", "EX", 600);
+    // Mark as verified in MongoDB by updating the value to "VERIFIED" and resetting TTL to 10 mins
+    otpRecord.otp = "VERIFIED";
+    otpRecord.createdAt = new Date();
+    await otpRecord.save();
 
     res.status(200).json({ success: true, message: "OTP verified" });
   } catch (error) {
@@ -611,10 +624,9 @@ export const resetPassword = async (
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const redisKey = `pwdResetOtp:${normalizedEmail}`;
-    const cachedStatus = await redisClient.get(redisKey);
+    const otpRecord = await PasswordResetOtp.findOne({ email: normalizedEmail });
 
-    if (cachedStatus !== "VERIFIED") {
+    if (!otpRecord || otpRecord.otp !== "VERIFIED") {
       res.status(403).json({ success: false, message: "OTP not verified or expired" });
       return;
     }
@@ -628,8 +640,8 @@ export const resetPassword = async (
     user.password = newPassword;
     await user.save();
 
-    // Clear verification status from Redis
-    await redisClient.del(redisKey);
+    // Clear verification status from MongoDB
+    await PasswordResetOtp.deleteOne({ email: normalizedEmail });
 
     res
       .status(200)
@@ -706,12 +718,11 @@ export const logout = async (
     }
 
     if (token) {
-      // Blacklist token in Redis for 7 days (matches the 7d maxAge of the JWT)
+      // Blacklist token in MongoDB (will automatically expire in 7 days via TTL)
       try {
-        const blacklistKey = `blacklist:${token}`;
-        await redisClient.set(blacklistKey, "true", "EX", 7 * 24 * 60 * 60);
-      } catch (redisErr) {
-        console.warn("Failed to blacklist token in Redis:", redisErr);
+        await BlacklistedToken.create({ token });
+      } catch (dbErr) {
+        console.warn("Failed to blacklist token in MongoDB:", dbErr);
       }
     }
 

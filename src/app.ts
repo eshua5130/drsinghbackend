@@ -3,8 +3,6 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
-import RedisStore from "rate-limit-redis";
-import redisClient from "./config/redisClient";
 import authRoutes   from "./routes/authRoutes";
 import adminRoutes  from "./routes/adminRoutes";
 import jobRoutes    from "./routes/jobRoutes";
@@ -26,7 +24,24 @@ const app: Application = express();
 // Trust proxy to correctly identify client IP behind load balancers/proxies
 app.set("trust proxy", 1);
 
-app.use(cors({ origin: process.env.CLIENT_URL || "http://localhost:3001", credentials: true }));
+const allowedOrigins = [
+  process.env.CLIENT_URL,
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "http://localhost:3001",
+  "http://127.0.0.1:3001"
+].filter(Boolean) as string[];
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error("Not allowed by CORS"));
+  },
+  credentials: true
+}));
 
 // Security Middlewares
 app.use(helmet());

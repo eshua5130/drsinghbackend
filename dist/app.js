@@ -24,7 +24,24 @@ const auth_1 = require("./middleware/auth");
 const app = (0, express_1.default)();
 // Trust proxy to correctly identify client IP behind load balancers/proxies
 app.set("trust proxy", 1);
-app.use((0, cors_1.default)({ origin: process.env.CLIENT_URL || "http://localhost:3001", credentials: true }));
+const allowedOrigins = [
+    process.env.CLIENT_URL,
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:3001",
+    "http://127.0.0.1:3001"
+].filter(Boolean);
+app.use((0, cors_1.default)({
+    origin: (origin, callback) => {
+        if (!origin)
+            return callback(null, true);
+        if (allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+        return callback(new Error("Not allowed by CORS"));
+    },
+    credentials: true
+}));
 // Security Middlewares
 app.use((0, helmet_1.default)());
 // Rate Limiting has been removed globally

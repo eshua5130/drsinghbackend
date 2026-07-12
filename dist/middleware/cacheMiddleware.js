@@ -1,12 +1,18 @@
 "use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.cacheResponse = void 0;
-const redisClient_1 = __importDefault(require("../config/redisClient"));
+const memoryCache = new Map();
+// Cleanup expired cache entries periodically
+setInterval(() => {
+    const now = Date.now();
+    for (const [key, value] of memoryCache.entries()) {
+        if (value.expiry < now) {
+            memoryCache.delete(key);
+        }
+    }
+}, 60000).unref(); // Run every minute
 /**
- * Middleware to cache HTTP GET responses in Redis.
+ * Middleware to cache HTTP GET responses in memory.
  * @param durationInSeconds TTL for the cache in seconds
  */
 const cacheResponse = (durationInSeconds = 300) => {
@@ -18,21 +24,25 @@ const cacheResponse = (durationInSeconds = 300) => {
         // Construct a unique cache key based on the URL and query parameters
         const cacheKey = `cache:${req.originalUrl}`;
         try {
-            const cachedData = await redisClient_1.default.get(cacheKey);
-            if (cachedData) {
+            const cached = memoryCache.get(cacheKey);
+            const now = Date.now();
+            if (cached && cached.expiry > now) {
                 // Cache hit
-                res.json(JSON.parse(cachedData));
+                res.json(cached.data);
                 return;
+            }
+            else if (cached) {
+                // Expired
+                memoryCache.delete(cacheKey);
             }
             // Cache miss: Intercept the res.json to capture the response data
             const originalJson = res.json.bind(res);
             res.json = (body) => {
                 // Only cache successful responses
                 if (res.statusCode >= 200 && res.statusCode < 300) {
-                    redisClient_1.default
-                        .set(cacheKey, JSON.stringify(body), "EX", durationInSeconds)
-                        .catch((err) => {
-                        console.error("Redis Cache Set Error:", err);
+                    memoryCache.set(cacheKey, {
+                        data: body,
+                        expiry: Date.now() + durationInSeconds * 1000,
                     });
                 }
                 return originalJson(body);
@@ -40,8 +50,7 @@ const cacheResponse = (durationInSeconds = 300) => {
             next();
         }
         catch (error) {
-            console.error("Redis Cache Get Error:", error);
-            // On Redis error, just proceed without caching to not break the API
+            console.error("Cache Get Error:", error);
             next();
         }
     };

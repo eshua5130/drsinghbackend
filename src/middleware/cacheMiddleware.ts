@@ -1,8 +1,24 @@
 import { Request, Response, NextFunction } from "express";
-import redisClient from "../config/redisClient";
+
+interface CacheEntry {
+  data: any;
+  expiry: number;
+}
+
+const memoryCache = new Map<string, CacheEntry>();
+
+// Cleanup expired cache entries periodically
+setInterval(() => {
+  const now = Date.now();
+  for (const [key, value] of memoryCache.entries()) {
+    if (value.expiry < now) {
+      memoryCache.delete(key);
+    }
+  }
+}, 60000).unref(); // Run every minute
 
 /**
- * Middleware to cache HTTP GET responses in Redis.
+ * Middleware to cache HTTP GET responses in memory.
  * @param durationInSeconds TTL for the cache in seconds
  */
 export const cacheResponse = (durationInSeconds: number = 300) => {
@@ -16,12 +32,16 @@ export const cacheResponse = (durationInSeconds: number = 300) => {
     const cacheKey = `cache:${req.originalUrl}`;
 
     try {
-      const cachedData = await redisClient.get(cacheKey);
+      const cached = memoryCache.get(cacheKey);
+      const now = Date.now();
 
-      if (cachedData) {
+      if (cached && cached.expiry > now) {
         // Cache hit
-        res.json(JSON.parse(cachedData));
+        res.json(cached.data);
         return;
+      } else if (cached) {
+        // Expired
+        memoryCache.delete(cacheKey);
       }
 
       // Cache miss: Intercept the res.json to capture the response data
@@ -30,19 +50,17 @@ export const cacheResponse = (durationInSeconds: number = 300) => {
       res.json = (body: any) => {
         // Only cache successful responses
         if (res.statusCode >= 200 && res.statusCode < 300) {
-          redisClient
-            .set(cacheKey, JSON.stringify(body), "EX", durationInSeconds)
-            .catch((err) => {
-              console.error("Redis Cache Set Error:", err);
-            });
+          memoryCache.set(cacheKey, {
+            data: body,
+            expiry: Date.now() + durationInSeconds * 1000,
+          });
         }
         return originalJson(body);
       };
 
       next();
     } catch (error) {
-      console.error("Redis Cache Get Error:", error);
-      // On Redis error, just proceed without caching to not break the API
+      console.error("Cache Get Error:", error);
       next();
     }
   };

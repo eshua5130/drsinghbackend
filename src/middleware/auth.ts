@@ -2,7 +2,7 @@ import { Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
 import Role from "../models/Role";
 import { AuthRequest, JwtPayload, UserRole } from "../types";
-import redisClient from "../config/redisClient";
+import BlacklistedToken from "../models/BlacklistedToken";
 
 export const protect = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
   const authHeader = req.headers.authorization;
@@ -20,8 +20,8 @@ export const protect = async (req: AuthRequest, res: Response, next: NextFunctio
   }
 
   try {
-    // Check if token is blacklisted in Redis
-    const isBlacklisted = await redisClient.get(`blacklist:${token}`);
+    // Check if token is blacklisted in MongoDB
+    const isBlacklisted = await BlacklistedToken.findOne({ token });
     if (isBlacklisted) {
       res.status(401).json({ success: false, message: "Session expired. Please log in again.", code: "UNAUTHORIZED_SESSION" });
       return;
