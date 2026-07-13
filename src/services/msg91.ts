@@ -267,7 +267,7 @@ export async function sendPaymentSuccessSMS(
  */
 export async function sendPaymentRefundSMS(
   mobile: string,
-  variables: { name: string; amount: number | string; utr: string },
+  variables: { name: string; amount: number | string; utr: string; item: string },
 ): Promise<void> {
   const authKey = process.env.MSG91_AUTH_KEY;
   const templateId = process.env.MSG91_SMS_PAYMENT_REFUND_TEMPLATE;
@@ -321,7 +321,7 @@ export async function sendPaymentRefundSMS(
  */
 export async function sendPaymentRefundEmail(
   email: string,
-  variables: { name: string; amount: number | string; utr: string },
+  variables: { name: string; amount: number | string; utr: string; item?: string },
 ): Promise<void> {
   const authKey = process.env.MSG91_AUTH_KEY;
   const templateId = process.env.MSG91_EMAIL_PAYMENT_REFUND_TEMPLATE;
