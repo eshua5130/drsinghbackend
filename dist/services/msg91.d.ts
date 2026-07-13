@@ -52,6 +52,7 @@ export declare function sendPaymentRefundSMS(mobile: string, variables: {
     name: string;
     amount: number | string;
     utr: string;
+    item: string;
 }): Promise<void>;
 /**
  * Send a payment refund email to the user upon admin refund.
@@ -60,6 +61,7 @@ export declare function sendPaymentRefundEmail(email: string, variables: {
     name: string;
     amount: number | string;
     utr: string;
+    item?: string;
 }): Promise<void>;
 /**
  * Send payment submission SMS confirmation to user.

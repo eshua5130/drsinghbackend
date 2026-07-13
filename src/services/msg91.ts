@@ -17,6 +17,14 @@ interface Msg91Response {
   message: string;
 }
 
+function isMsg91EmailSuccess(data: any): boolean {
+  return (
+    data.type === "success" ||
+    data.hasError === false ||
+    (data.message && data.message.toLowerCase().includes("queued"))
+  );
+}
+
 /**
  * Send an OTP SMS to the given Indian mobile number via MSG91.
  * MSG91 generates the OTP internally and delivers it via the approved template.
@@ -147,10 +155,10 @@ export async function sendEmailOtpViaMSG91(
     body: JSON.stringify(body),
   });
 
-  const data = (await response.json()) as Msg91Response;
+  const data = (await response.json()) as any;
 
-  if (data.type !== "success") {
-    throw new Error(`MSG91 send email OTP failed: ${data.message}`);
+  if (!isMsg91EmailSuccess(data)) {
+    throw new Error(`MSG91 send email OTP failed: ${data.message || JSON.stringify(data)}`);
   }
 }
 
@@ -360,10 +368,10 @@ export async function sendPaymentRefundEmail(
       body: JSON.stringify(body),
     });
 
-    const data = (await response.json()) as Msg91Response;
+    const data = (await response.json()) as any;
 
-    if (data.type !== "success") {
-      console.warn(`[MSG91] send refund email failed: ${data.message}`);
+    if (!isMsg91EmailSuccess(data)) {
+      console.warn(`[MSG91] send refund email failed: ${data.message || JSON.stringify(data)}`);
     } else {
       console.log(`[Email] Sent payment refund confirmation to ${email}`);
     }
@@ -470,9 +478,9 @@ export async function sendPaymentSubmitEmail(
       body: JSON.stringify(body),
     });
 
-    const data = (await response.json()) as Msg91Response;
-    if (data.type !== "success") {
-      console.warn(`[MSG91] send payment submit email failed: ${data.message}`);
+    const data = (await response.json()) as any;
+    if (!isMsg91EmailSuccess(data)) {
+      console.warn(`[MSG91] send payment submit email failed: ${data.message || JSON.stringify(data)}`);
     } else {
       console.log(`[Email] Sent payment submit email confirmation to ${email}`);
     }
@@ -530,10 +538,10 @@ export async function sendPaymentSuccessEmail(
       body: JSON.stringify(body),
     });
 
-    const data = (await response.json()) as Msg91Response;
-    if (data.type !== "success") {
+    const data = (await response.json()) as any;
+    if (!isMsg91EmailSuccess(data)) {
       console.warn(
-        `[MSG91] send payment success email failed: ${data.message}`,
+        `[MSG91] send payment success email failed: ${data.message || JSON.stringify(data)}`,
       );
     } else {
       console.log(
@@ -643,9 +651,9 @@ export async function sendRefundRequestEmail(
       body: JSON.stringify(body),
     });
 
-    const data = (await response.json()) as Msg91Response;
-    if (data.type !== "success") {
-      console.warn(`[MSG91] send refund request email failed: ${data.message}`);
+    const data = (await response.json()) as any;
+    if (!isMsg91EmailSuccess(data)) {
+      console.warn(`[MSG91] send refund request email failed: ${data.message || JSON.stringify(data)}`);
     } else {
       console.log(`[Email] Sent refund request email confirmation to ${email}`);
     }

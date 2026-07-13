@@ -1104,10 +1104,25 @@ const refundPayment = async (req, res) => {
                 const user = await User.findById(payment.user);
                 if (user) {
                     const { sendPaymentRefundSMS, sendPaymentRefundEmail, } = require("../services/msg91");
+                    let itemName = "Registration Fee";
+                    if (payment.type === "course" && payment.courseId) {
+                        const Course = require("../models/Course").default;
+                        const course = await Course.findById(payment.courseId).lean();
+                        if (course)
+                            itemName = course.title;
+                    }
+                    else if (payment.type === "internship" &&
+                        payment.internshipId) {
+                        const Internship = require("../models/Internship").default;
+                        const internship = await Internship.findById(payment.internshipId).lean();
+                        if (internship)
+                            itemName = internship.title;
+                    }
                     const variables = {
                         name: user.name || "User",
                         amount: payment.amount,
                         utr: refundUtrNumber,
+                        item: itemName,
                     };
                     if (user.phone) {
                         await sendPaymentRefundSMS(user.phone, variables);
