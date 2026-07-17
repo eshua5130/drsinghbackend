@@ -2,9 +2,17 @@ import { Response } from "express";
 import { AuthRequest } from "../../types";
 import Payment from "../../models/Payment";
 import User from "../../models/User";
-import { getProfile, sortExperience, maybeUpload, isStep1ProfileValid } from "./helpers";
-import { sendOtpViaMSG91, verifyOtpViaMSG91, sendEmailOtpViaMSG91 } from "../../services/msg91";
-
+import {
+  getProfile,
+  sortExperience,
+  maybeUpload,
+  isStep1ProfileValid,
+} from "./helpers";
+import {
+  sendOtpViaMSG91,
+  verifyOtpViaMSG91,
+  sendEmailOtpViaMSG91,
+} from "../../services/msg91";
 
 // ─── GET /api/jobseeker/registration ────────────────────────────────────────
 export const getRegistrationStatus = async (
@@ -55,14 +63,27 @@ export const sendMobileOtp = async (
 
     const { mobile } = req.body;
     if (!mobile || mobile.trim().length !== 10) {
-      res.status(400).json({ success: false, message: "Valid 10-digit mobile number is required" });
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "Valid 10-digit mobile number is required",
+        });
       return;
     }
 
     // Check if phone number is already registered by another user
-    const existingUser = await User.findOne({ phone: mobile, _id: { $ne: req.user!.id } });
+    const existingUser = await User.findOne({
+      phone: mobile,
+      _id: { $ne: req.user!.id },
+    });
     if (existingUser) {
-      res.status(409).json({ success: false, message: "Mobile number is already registered" });
+      res
+        .status(409)
+        .json({
+          success: false,
+          message: "Mobile number is already registered",
+        });
       return;
     }
 
@@ -72,11 +93,15 @@ export const sendMobileOtp = async (
     try {
       await sendOtpViaMSG91(mobile, localOtp);
     } catch (err: any) {
-      console.warn(`[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`);
+      console.warn(
+        `[SMS OTP MSG91] Failed to send OTP via MSG91 for ${mobile}: ${err.message}.`,
+      );
     }
 
-    console.log(`[SMS OTP] Mobile OTP for jobseeker ${req.user!.id} (${mobile}): ${localOtp}`);
-    
+    console.log(
+      `[SMS OTP] Mobile OTP for jobseeker ${req.user!.id} (${mobile}): ${localOtp}`,
+    );
+
     profile.phone = mobile;
     profile.phoneOtp = localOtp;
     profile.phoneOtpExpiry = expiry;
@@ -86,7 +111,9 @@ export const sendMobileOtp = async (
     res.json({ success: true, message: "OTP sent successfully" });
   } catch (err: any) {
     console.error("sendMobileOtp error:", err);
-    res.status(500).json({ success: false, message: err.message || "Server error" });
+    res
+      .status(500)
+      .json({ success: false, message: err.message || "Server error" });
   }
 };
 
@@ -109,12 +136,19 @@ export const verifyMobileOtp = async (
     }
 
     if (!profile.phone) {
-      res.status(400).json({ success: false, message: "No mobile number on file. Please send OTP first." });
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "No mobile number on file. Please send OTP first.",
+        });
       return;
     }
 
     if (!profile.phoneOtp || !profile.phoneOtpExpiry) {
-      res.status(400).json({ success: false, message: "No OTP sent for this number" });
+      res
+        .status(400)
+        .json({ success: false, message: "No OTP sent for this number" });
       return;
     }
     if (profile.phoneOtpExpiry < new Date()) {
@@ -139,10 +173,19 @@ export const verifyMobileOtp = async (
       console.error("Failed to sync verified phone number to User:", err);
     }
 
-    res.json({ success: true, message: "Mobile number verified successfully", profile });
+    res.json({
+      success: true,
+      message: "Mobile number verified successfully",
+      profile,
+    });
   } catch (err: any) {
     console.error("verifyMobileOtp error:", err);
-    res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
+    res
+      .status(400)
+      .json({
+        success: false,
+        message: err.message || "OTP verification failed",
+      });
   }
 };
 
@@ -159,9 +202,17 @@ export const sendEmailOtp = async (
     }
 
     // Check if email is already registered by another user
-    const existingUser = await User.findOne({ email: email.toLowerCase(), _id: { $ne: req.user!.id } });
+    const existingUser = await User.findOne({
+      email: email.toLowerCase(),
+      _id: { $ne: req.user!.id },
+    });
     if (existingUser) {
-      res.status(409).json({ success: false, message: "Email is already in use by another account" });
+      res
+        .status(409)
+        .json({
+          success: false,
+          message: "Email is already in use by another account",
+        });
       return;
     }
 
@@ -171,22 +222,28 @@ export const sendEmailOtp = async (
     // Store in User document
     await User.findByIdAndUpdate(req.user!.id, {
       emailOtp: otp,
-      emailOtpExpiry: expiry
+      emailOtpExpiry: expiry,
     });
 
     try {
       await sendEmailOtpViaMSG91(email, otp);
     } catch (err: any) {
-      console.warn(`[EMAIL OTP MSG91 FALLBACK] Failed to send email via MSG91 for ${email}: ${err.message}. Falling back to console OTP.`);
+      console.warn(
+        `[EMAIL OTP MSG91 FALLBACK] Failed to send email via MSG91 for ${email}: ${err.message}. Falling back to console OTP.`,
+      );
     }
 
     // Print to console fallback (always logged so devs/testers can see it regardless of MSG91 state)
-    console.log(`[EMAIL OTP] Email OTP for user ${req.user!.id} (${email}): ${otp}`);
+    console.log(
+      `[EMAIL OTP] Email OTP for user ${req.user!.id} (${email}): ${otp}`,
+    );
 
     res.json({ success: true, message: "OTP sent successfully" });
   } catch (err: any) {
     console.error("sendEmailOtp error:", err);
-    res.status(500).json({ success: false, message: err.message || "Server error" });
+    res
+      .status(500)
+      .json({ success: false, message: err.message || "Server error" });
   }
 };
 
@@ -203,14 +260,21 @@ export const verifyEmailOtp = async (
     }
 
     // Retrieve User document including select: false fields
-    const user = await User.findById(req.user!.id).select("+emailOtp +emailOtpExpiry");
+    const user = await User.findById(req.user!.id).select(
+      "+emailOtp +emailOtpExpiry",
+    );
     if (!user) {
       res.status(404).json({ success: false, message: "User not found" });
       return;
     }
 
     if (!user.emailOtp || !user.emailOtpExpiry) {
-      res.status(400).json({ success: false, message: "No OTP sent for this email address" });
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "No OTP sent for this email address",
+        });
       return;
     }
 
@@ -236,7 +300,12 @@ export const verifyEmailOtp = async (
     res.json({ success: true, message: "Email verified successfully" });
   } catch (err: any) {
     console.error("verifyEmailOtp error:", err);
-    res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
+    res
+      .status(400)
+      .json({
+        success: false,
+        message: err.message || "OTP verification failed",
+      });
   }
 };
 
@@ -253,18 +322,47 @@ export const savePersonalDetails = async (
     }
 
     const {
-      firstName, lastName,
-      fatherFirstName, fatherLastName,
-      dateOfBirth, address, district, state, pinCode, mobile, category,
+      firstName,
+      lastName,
+      fatherFirstName,
+      fatherLastName,
+      dateOfBirth,
+      address,
+      district,
+      state,
+      pinCode,
+      mobile,
+      category,
     } = req.body;
 
-    if (!firstName || !fatherFirstName || !fatherLastName || !dateOfBirth || !address || !district || !state || !pinCode || !mobile || !category) {
-      res.status(400).json({ success: false, message: "All required fields must be filled" });
+    if (
+      !firstName ||
+      !fatherFirstName ||
+      !fatherLastName ||
+      !dateOfBirth ||
+      !address ||
+      !district ||
+      !state ||
+      !pinCode ||
+      !mobile ||
+      !category
+    ) {
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "All required fields must be filled",
+        });
       return;
     }
 
     if (!profile.isPhoneVerified || profile.phone !== mobile) {
-      res.status(400).json({ success: false, message: "Mobile number must be verified before proceeding" });
+      res
+        .status(400)
+        .json({
+          success: false,
+          message: "Mobile number must be verified before proceeding",
+        });
       return;
     }
 
@@ -274,9 +372,15 @@ export const savePersonalDetails = async (
     );
 
     Object.assign(profile, {
-      firstName, lastName,
-      fatherFirstName, fatherLastName,
-      dateOfBirth, address, district, state, pinCode,
+      firstName,
+      lastName,
+      fatherFirstName,
+      fatherLastName,
+      dateOfBirth,
+      address,
+      district,
+      state,
+      pinCode,
       phone: mobile,
       socialCategory: category,
       ...(aadhaarUrl && { aadhaarUrl }),
@@ -287,7 +391,9 @@ export const savePersonalDetails = async (
 
     // Sync User display name from firstName and lastName
     if (firstName) {
-      const name = lastName ? `${firstName} ${lastName}`.trim() : firstName.trim();
+      const name = lastName
+        ? `${firstName} ${lastName}`.trim()
+        : firstName.trim();
       await User.findByIdAndUpdate(req.user!.id, { name });
     }
 
@@ -312,7 +418,9 @@ export const savePaymentDetails = async (
 
     const { utrNumber } = req.body;
     if (!utrNumber?.trim()) {
-      res.status(400).json({ success: false, message: "UTR number is required" });
+      res
+        .status(400)
+        .json({ success: false, message: "UTR number is required" });
       return;
     }
 
@@ -358,17 +466,19 @@ export const saveEducationDetails = async (
     }
 
     const education = JSON.parse(req.body.education || "{}");
-    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const files = req.files as
+      | Record<string, Express.Multer.File[]>
+      | undefined;
 
     const uploadCert = async (field: string, folder: string) =>
       maybeUpload(files?.[field]?.[0], `jobseeker/education/${folder}`);
 
     const [hsCert, intCert, diplCert, profCert, pgCert] = await Promise.all([
-      uploadCert("highSchoolCert",       "highschool"),
-      uploadCert("intermediateCert",     "intermediate"),
-      uploadCert("diplomaCert",          "diploma"),
-      uploadCert("professionalCert",     "professional"),
-      uploadCert("postgraduateCert",     "postgraduate"),
+      uploadCert("highSchoolCert", "highschool"),
+      uploadCert("intermediateCert", "intermediate"),
+      uploadCert("diplomaCert", "diploma"),
+      uploadCert("professionalCert", "professional"),
+      uploadCert("postgraduateCert", "postgraduate"),
     ]);
 
     profile.educationDetails = {
@@ -417,7 +527,9 @@ export const saveExperience = async (
     }
 
     const { experience } = req.body;
-    profile.workExperience = Array.isArray(experience) ? experience : JSON.parse(experience || "[]");
+    profile.workExperience = Array.isArray(experience)
+      ? experience
+      : JSON.parse(experience || "[]");
     profile.registrationStep = Math.max(profile.registrationStep, 5);
 
     await profile.save();
@@ -440,11 +552,16 @@ export const saveCategoryDetails = async (
       return;
     }
 
-    const { jobCategories, preferredLocations, expectedSalary, noticePeriod } = req.body;
+    const { jobCategories, preferredLocations, expectedSalary, noticePeriod } =
+      req.body;
 
     Object.assign(profile, {
-      jobCategories:      Array.isArray(jobCategories) ? jobCategories : JSON.parse(jobCategories || "[]"),
-      preferredLocations: Array.isArray(preferredLocations) ? preferredLocations : JSON.parse(preferredLocations || "[]"),
+      jobCategories: Array.isArray(jobCategories)
+        ? jobCategories
+        : JSON.parse(jobCategories || "[]"),
+      preferredLocations: Array.isArray(preferredLocations)
+        ? preferredLocations
+        : JSON.parse(preferredLocations || "[]"),
       expectedSalary,
       noticePeriod,
       registrationStep: Math.max(profile.registrationStep, 6),
@@ -473,8 +590,10 @@ export const saveSkills = async (
     const { skills, languages, educationDetails } = req.body;
 
     Object.assign(profile, {
-      skills:    Array.isArray(skills) ? skills : JSON.parse(skills || "[]"),
-      languages: Array.isArray(languages) ? languages : JSON.parse(languages || "[]"),
+      skills: Array.isArray(skills) ? skills : JSON.parse(skills || "[]"),
+      languages: Array.isArray(languages)
+        ? languages
+        : JSON.parse(languages || "[]"),
       registrationStep: Math.max(profile.registrationStep, 7),
     });
 
@@ -484,7 +603,7 @@ export const saveSkills = async (
         postgraduate: {
           ...profile.educationDetails?.postgraduate,
           ...educationDetails.postgraduate,
-        }
+        },
       } as any;
       profile.markModified("educationDetails");
     }
@@ -509,7 +628,9 @@ export const saveDocuments = async (
       return;
     }
 
-    const files = req.files as Record<string, Express.Multer.File[]> | undefined;
+    const files = req.files as
+      | Record<string, Express.Multer.File[]>
+      | undefined;
 
     // Academic Certificates (resume field)
     let resumeUrls: string[] = [];
@@ -522,7 +643,7 @@ export const saveDocuments = async (
     }
     if (files?.resume && files.resume.length > 0) {
       const urls = await Promise.all(
-        files.resume.map((f) => maybeUpload(f, "jobseeker/certificates"))
+        files.resume.map((f) => maybeUpload(f, "jobseeker/certificates")),
       );
       resumeUrls = [...resumeUrls, ...(urls.filter(Boolean) as string[])];
     }
@@ -531,49 +652,77 @@ export const saveDocuments = async (
     let experienceCertificatesUrls: string[] = [];
     if (req.body.keptExperienceCertificatesUrls) {
       try {
-        experienceCertificatesUrls = JSON.parse(req.body.keptExperienceCertificatesUrls);
+        experienceCertificatesUrls = JSON.parse(
+          req.body.keptExperienceCertificatesUrls,
+        );
       } catch (err) {
         console.error("Error parsing keptExperienceCertificatesUrls", err);
       }
     }
-    if (files?.experienceCertificates && files.experienceCertificates.length > 0) {
+    if (
+      files?.experienceCertificates &&
+      files.experienceCertificates.length > 0
+    ) {
       const urls = await Promise.all(
-        files.experienceCertificates.map((f) => maybeUpload(f, "jobseeker/experienceCertificates"))
+        files.experienceCertificates.map((f) =>
+          maybeUpload(f, "jobseeker/experienceCertificates"),
+        ),
       );
-      experienceCertificatesUrls = [...experienceCertificatesUrls, ...(urls.filter(Boolean) as string[])];
+      experienceCertificatesUrls = [
+        ...experienceCertificatesUrls,
+        ...(urls.filter(Boolean) as string[]),
+      ];
     }
 
     // Additional Documents
     let additionalDocumentsUrls: string[] = [];
     if (req.body.keptAdditionalDocumentsUrls) {
       try {
-        additionalDocumentsUrls = JSON.parse(req.body.keptAdditionalDocumentsUrls);
+        additionalDocumentsUrls = JSON.parse(
+          req.body.keptAdditionalDocumentsUrls,
+        );
       } catch (err) {
         console.error("Error parsing keptAdditionalDocumentsUrls", err);
       }
     }
     if (files?.additionalDocuments && files.additionalDocuments.length > 0) {
       const urls = await Promise.all(
-        files.additionalDocuments.map((f) => maybeUpload(f, "jobseeker/additionalDocuments"))
+        files.additionalDocuments.map((f) =>
+          maybeUpload(f, "jobseeker/additionalDocuments"),
+        ),
       );
-      additionalDocumentsUrls = [...additionalDocumentsUrls, ...(urls.filter(Boolean) as string[])];
+      additionalDocumentsUrls = [
+        ...additionalDocumentsUrls,
+        ...(urls.filter(Boolean) as string[]),
+      ];
     }
 
     const [photoUrl, signatureUrl] = await Promise.all([
-      maybeUpload(files?.photo?.[0],     "jobseeker/photos"),
+      maybeUpload(files?.photo?.[0], "jobseeker/photos"),
       maybeUpload(files?.signature?.[0], "jobseeker/signatures"),
     ]);
 
-    if (req.body.keptResumeUrls !== undefined || (files?.resume && files.resume.length > 0)) {
+    if (
+      req.body.keptResumeUrls !== undefined ||
+      (files?.resume && files.resume.length > 0)
+    ) {
       profile.resumeUrl = JSON.stringify(resumeUrls);
     }
-    if (req.body.keptExperienceCertificatesUrls !== undefined || (files?.experienceCertificates && files.experienceCertificates.length > 0)) {
-      profile.experienceCertificatesUrl = JSON.stringify(experienceCertificatesUrls);
+    if (
+      req.body.keptExperienceCertificatesUrls !== undefined ||
+      (files?.experienceCertificates && files.experienceCertificates.length > 0)
+    ) {
+      profile.experienceCertificatesUrl = JSON.stringify(
+        experienceCertificatesUrls,
+      );
     }
-    if (req.body.keptAdditionalDocumentsUrls !== undefined || (files?.additionalDocuments && files.additionalDocuments.length > 0)) {
+    if (
+      req.body.keptAdditionalDocumentsUrls !== undefined ||
+      (files?.additionalDocuments && files.additionalDocuments.length > 0)
+    ) {
       profile.additionalDocumentsUrl = JSON.stringify(additionalDocumentsUrls);
     }
-    if (photoUrl)     profile.photoUrl     = photoUrl;
+    if (photoUrl) profile.photoUrl = photoUrl;
     if (signatureUrl) profile.signatureUrl = signatureUrl;
 
     profile.registrationStep = Math.max(profile.registrationStep, 8);

@@ -279,8 +279,9 @@ export const register = async (req: Request, res: Response): Promise<void> => {
         role: user.userType,
         status: "pending",
         isEmailVerified: true,
+        registrationStep: 1,
+        registrationCompleted: resolvedPortal === "student",
       },
-      registrationStep: 1,
     });
   } catch (error) {
     console.error("Register error:", error);
@@ -392,9 +393,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
     }
 
     let registrationStep: number | undefined;
-    if (user.userType === "jobseeker") {
+    let registrationCompleted: boolean | undefined;
+    if (user.userType === "jobseeker" || user.userType === "student") {
       const jsProfile = await JobseekerProfile.findOne({ user: user._id }).select("registrationStep registrationCompleted").lean();
       registrationStep = jsProfile?.registrationStep ?? 1;
+      registrationCompleted = jsProfile?.registrationCompleted ?? (user.userType === "student");
     }
 
     res.status(200).json({
@@ -408,8 +411,9 @@ export const login = async (req: Request, res: Response): Promise<void> => {
         adminRole: adminRoleName,
         permissions,
         status: user.status,
+        ...(registrationStep !== undefined && { registrationStep }),
+        ...(registrationCompleted !== undefined && { registrationCompleted }),
       },
-      ...(registrationStep !== undefined && { registrationStep }),
     });
   } catch (error) {
     console.error("Login error:", error);

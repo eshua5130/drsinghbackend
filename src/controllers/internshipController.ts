@@ -652,9 +652,28 @@ export const getStudentAppliedInternships = async (
           delete (internship as any).company;
         }
 
+        // Fetch payment history for this application
+        const payments = await Payment.find({
+          user: req.user!.id,
+          internshipId: app.internshipId,
+        }).lean();
+
+        const totalVerifiedPaid = payments
+          .filter((p: any) => p.status === "verified" || p.status === "completed")
+          .reduce((sum: number, p: any) => sum + p.amount, 0);
+
+        const basePrice = app.finalFee ?? 0;
+        const GST_RATE = 0.18;
+        const gstAmount = Math.round(basePrice * GST_RATE);
+        const totalWithGst = basePrice + gstAmount;
+        const remainingBalance = Math.max(0, totalWithGst - totalVerifiedPaid);
+
         return {
           ...app,
           internshipId: internship || app.internshipId,
+          totalVerifiedPaid,
+          remainingBalance,
+          totalWithGst,
         };
       }),
     );
@@ -988,6 +1007,10 @@ export const checkoutInternship = async (
       type: "internship",
       internshipId: id,
     });
+
+    // Link this pending payment to the application so the frontend knows a payment was attempted
+    application.paymentId = payment._id;
+    await application.save();
 
     // Send payment submission notification
     try {
