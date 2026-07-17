@@ -262,15 +262,15 @@ const savePaymentDetails = async (req, res) => {
             return;
         }
         const receiptUrl = await (0, helpers_1.maybeUpload)(req.files?.receipt?.[0], "jobseeker/receipts");
-        // Create or update the Payment record
-        await Payment_1.default.findOneAndUpdate({ user: req.user.id, type: "registration" }, {
+        // Create a new Payment record instead of overwriting existing ones
+        await Payment_1.default.create({
             user: req.user.id,
             utrNumber,
-            amount: 1000,
+            amount: 1180,
             type: "registration",
             status: "pending",
             ...(receiptUrl && { receiptUrl }),
-        }, { upsert: true, new: true });
+        });
         Object.assign(profile, {
             utrNumber,
             ...(receiptUrl && { paymentReceiptUrl: receiptUrl }),

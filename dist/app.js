@@ -43,7 +43,9 @@ app.use((0, cors_1.default)({
     credentials: true
 }));
 // Security Middlewares
-app.use((0, helmet_1.default)());
+app.use((0, helmet_1.default)({
+    crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
 // Rate Limiting has been removed globally
 // const limiter = rateLimit({
 //   windowMs: 15 * 60 * 1000, // 15 minutes

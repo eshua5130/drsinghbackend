@@ -77,6 +77,37 @@ export const checkoutCourse = async (
       return;
     }
 
+    // Calculate total verified payments
+    const verifiedPayments = await Payment.find({
+      user: req.user!.id,
+      courseId: course._id,
+      status: "verified",
+      type: "course",
+    });
+    const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+
+    const basePrice = course.price ?? 0;
+    const GST_RATE = 0.18;
+    const gstAmount = Math.round(basePrice * GST_RATE);
+    const totalWithGst = basePrice + gstAmount;
+
+    if (totalVerifiedPaid >= totalWithGst) {
+      res.status(400).json({
+        success: false,
+        message: "You have already paid the full amount for this course.",
+      });
+      return;
+    }
+
+    const remainingBalance = totalWithGst - totalVerifiedPaid;
+    if (Number(amount) > remainingBalance) {
+      res.status(400).json({
+        success: false,
+        message: `Amount exceeds the remaining balance of ₹${remainingBalance}.`,
+      });
+      return;
+    }
+
     // Check for existing pending payment for the same course
     const existingPending = await Payment.findOne({
       user: req.user!.id,
@@ -214,26 +245,59 @@ export const getStudentCourses = async (
         .select("courseId status")
         .lean(),
       Payment.find({ user: req.user!.id, type: "course" })
-        .select("courseId status")
+        .select("courseId status amount")
         .lean(),
     ]);
 
     const enrollmentMap = new Map(
       enrollments.map((e: any) => [e.courseId.toString(), e.status]),
     );
-    const paymentMap = new Map(
-      payments.map((p: any) => [p.courseId?.toString(), p.status]),
-    );
+
+    const coursePaymentsMap = new Map<string, {
+      paymentStatus: string | null;
+      totalVerifiedPaid: number;
+      hasPendingPayment: boolean;
+    }>();
+
+    payments.forEach((p: any) => {
+      if (!p.courseId) return;
+      const cid = p.courseId.toString();
+      const existing = coursePaymentsMap.get(cid) || {
+        paymentStatus: null,
+        totalVerifiedPaid: 0,
+        hasPendingPayment: false,
+      };
+
+      if (p.status === "verified") {
+        existing.totalVerifiedPaid += p.amount;
+        existing.paymentStatus = "verified";
+      } else if (p.status === "pending") {
+        existing.hasPendingPayment = true;
+      }
+
+      if (!existing.paymentStatus || existing.paymentStatus !== "verified") {
+        existing.paymentStatus = p.status;
+      }
+
+      coursePaymentsMap.set(cid, existing);
+    });
 
     res.json({
       success: true,
       courses: courses.map((c) => {
         const cid = c._id.toString();
+        const paymentData = coursePaymentsMap.get(cid) || {
+          paymentStatus: null,
+          totalVerifiedPaid: 0,
+          hasPendingPayment: false,
+        };
         return {
           ...c,
           _id: cid,
           enrollmentStatus: enrollmentMap.get(cid) || null,
-          paymentStatus: paymentMap.get(cid) || null,
+          paymentStatus: paymentData.paymentStatus,
+          totalVerifiedPaid: paymentData.totalVerifiedPaid,
+          hasPendingPayment: paymentData.hasPendingPayment,
         };
       }),
       total,
@@ -264,13 +328,19 @@ export const getStudentCourseById = async (
       courseId: id,
       studentId: req.user!.id,
     }).lean();
-    const payment = await Payment.findOne({
+    const payments = await Payment.find({
       courseId: id,
       user: req.user!.id,
       type: "course",
     })
       .sort("-createdAt")
       .lean();
+
+    const totalVerifiedPaid = payments
+      .filter((p: any) => p.status === "verified")
+      .reduce((sum: number, p: any) => sum + p.amount, 0);
+
+    const hasPendingPayment = payments.some((p: any) => p.status === "pending");
 
     res.json({
       success: true,
@@ -289,14 +359,22 @@ export const getStudentCourseById = async (
               : null,
           }
         : null,
-      payment: payment
+      payment: payments.length > 0
         ? {
-            ...payment,
-            _id: payment._id.toString(),
-            user: payment.user.toString(),
-            courseId: payment.courseId?.toString(),
+            ...payments[0],
+            _id: payments[0]._id.toString(),
+            user: payments[0].user.toString(),
+            courseId: payments[0].courseId?.toString(),
           }
         : null,
+      payments: payments.map((p: any) => ({
+        ...p,
+        _id: p._id.toString(),
+        user: p.user.toString(),
+        courseId: p.courseId?.toString(),
+      })),
+      totalVerifiedPaid,
+      hasPendingPayment,
     });
   } catch (error: any) {
     res

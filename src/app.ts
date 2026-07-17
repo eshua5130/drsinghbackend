@@ -44,7 +44,9 @@ app.use(cors({
 }));
 
 // Security Middlewares
-app.use(helmet());
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: "cross-origin" }
+}));
 
 // Rate Limiting has been removed globally
 // const limiter = rateLimit({

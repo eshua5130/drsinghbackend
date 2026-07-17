@@ -11,4 +11,5 @@ export declare const getPublicCertificate: (req: Request, res: Response) => Prom
 export declare const getPublicBlogs: (req: Request, res: Response) => Promise<void>;
 export declare const getPublicBlogBySlug: (req: Request, res: Response) => Promise<void>;
 export declare const getPaymentInfo: (req: Request, res: Response) => Promise<void>;
+export declare const getQRCodeImage: (req: Request, res: Response) => void;
 //# sourceMappingURL=publicController.d.ts.map

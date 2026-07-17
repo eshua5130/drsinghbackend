@@ -321,19 +321,15 @@ export const savePaymentDetails = async (
       "jobseeker/receipts",
     );
 
-    // Create or update the Payment record
-    await Payment.findOneAndUpdate(
-      { user: req.user!.id, type: "registration" },
-      {
-        user: req.user!.id,
-        utrNumber,
-        amount: 1000,
-        type: "registration",
-        status: "pending",
-        ...(receiptUrl && { receiptUrl }),
-      },
-      { upsert: true, new: true },
-    );
+    // Create a new Payment record instead of overwriting existing ones
+    await Payment.create({
+      user: req.user!.id,
+      utrNumber,
+      amount: 1180,
+      type: "registration",
+      status: "pending",
+      ...(receiptUrl && { receiptUrl }),
+    });
 
     Object.assign(profile, {
       utrNumber,

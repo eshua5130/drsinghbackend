@@ -23,6 +23,7 @@ export interface IPayment extends Document {
     refundUtrNumber?: string;
     refundReason?: string;
     refundDate?: Date;
+    rejectionReason?: string;
     createdAt: Date;
     updatedAt: Date;
 }

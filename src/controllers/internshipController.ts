@@ -570,11 +570,26 @@ export const getStudentInternshipById = async (
       studentId: req.user!.id,
     }).lean();
 
+    // Fetch payment history
+    const payments = await Payment.find({
+      user: req.user!.id,
+      internshipId: id,
+    }).lean();
+
+    const totalVerifiedPaid = payments
+      .filter((p: any) => p.status === "verified" || p.status === "completed")
+      .reduce((sum: number, p: any) => sum + p.amount, 0);
+
+    const hasPendingPayment = payments.some((p: any) => p.status === "pending");
+
     res.json({
       success: true,
       internship,
       applied: !!application,
       application,
+      payments,
+      totalVerifiedPaid,
+      hasPendingPayment,
     });
   } catch (error: any) {
     res
@@ -894,6 +909,37 @@ export const checkoutInternship = async (
       res
         .status(404)
         .json({ success: false, message: "Application not found" });
+      return;
+    }
+
+    // Calculate total verified payments
+    const verifiedPayments = await Payment.find({
+      user: req.user!.id,
+      internshipId: id,
+      status: "verified",
+      type: "internship",
+    });
+    const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+
+    const basePrice = application.finalFee ?? 0;
+    const GST_RATE = 0.18;
+    const gstAmount = Math.round(basePrice * GST_RATE);
+    const totalWithGst = basePrice + gstAmount;
+
+    if (totalVerifiedPaid >= totalWithGst) {
+      res.status(400).json({
+        success: false,
+        message: "You have already paid the full amount for this internship.",
+      });
+      return;
+    }
+
+    const remainingBalance = totalWithGst - totalVerifiedPaid;
+    if (Number(amount) > remainingBalance) {
+      res.status(400).json({
+        success: false,
+        message: `Amount exceeds the remaining balance of ₹${remainingBalance}.`,
+      });
       return;
     }
 

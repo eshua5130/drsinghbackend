@@ -3,7 +3,8 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getPaymentInfo = exports.getPublicBlogBySlug = exports.getPublicBlogs = exports.getPublicCertificate = exports.getPublicLeadership = exports.getPublicTestimonials = exports.getPublicFAQs = exports.submitContactInquiry = exports.getPublicCourseById = exports.getPublicCourses = exports.getPublicJobById = exports.getPublicJobs = void 0;
+exports.getQRCodeImage = exports.getPaymentInfo = exports.getPublicBlogBySlug = exports.getPublicBlogs = exports.getPublicCertificate = exports.getPublicLeadership = exports.getPublicTestimonials = exports.getPublicFAQs = exports.submitContactInquiry = exports.getPublicCourseById = exports.getPublicCourses = exports.getPublicJobById = exports.getPublicJobs = void 0;
+const path_1 = __importDefault(require("path"));
 const Job_1 = __importDefault(require("../models/Job"));
 const Course_1 = __importDefault(require("../models/Course"));
 const ContactInquiry_1 = __importDefault(require("../models/ContactInquiry"));
@@ -299,12 +300,10 @@ exports.getPublicBlogBySlug = getPublicBlogBySlug;
 // ─── GET /api/public/payment-info ──────────────────────────────────────────────
 const getPaymentInfo = async (req, res) => {
     try {
-        const upiId = process.env.UPI_ID || "";
-        const upiName = process.env.UPI_NAME || "";
         res.status(200).json({
             success: true,
-            upiId,
-            upiName
+            upiId: "",
+            upiName: ""
         });
     }
     catch (error) {
@@ -312,4 +311,9 @@ const getPaymentInfo = async (req, res) => {
     }
 };
 exports.getPaymentInfo = getPaymentInfo;
+const getQRCodeImage = (req, res) => {
+    const imagePath = path_1.default.join(__dirname, "..", "..", "uploads", "axis_bank_qr.png");
+    res.sendFile(imagePath);
+};
+exports.getQRCodeImage = getQRCodeImage;
 //# sourceMappingURL=publicController.js.map

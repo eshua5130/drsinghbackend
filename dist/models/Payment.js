@@ -55,6 +55,7 @@ const PaymentSchema = new mongoose_1.Schema({
     refundUtrNumber: { type: String },
     refundReason: { type: String },
     refundDate: { type: Date },
+    rejectionReason: { type: String },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Payment", PaymentSchema);
 //# sourceMappingURL=Payment.js.map

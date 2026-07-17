@@ -25,6 +25,7 @@ export interface IPayment extends Document {
   refundUtrNumber?: string;
   refundReason?: string;
   refundDate?: Date;
+  rejectionReason?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -51,6 +52,7 @@ const PaymentSchema = new Schema<IPayment>(
     refundUtrNumber: { type: String },
     refundReason: { type: String },
     refundDate: { type: Date },
+    rejectionReason: { type: String },
   },
   { timestamps: true }
 );

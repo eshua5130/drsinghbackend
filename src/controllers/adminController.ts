@@ -635,72 +635,97 @@ export const getPayments = async (
       .limit(limitNum)
       .lean();
 
-    const formattedPayments = rawPayments.map((p: any) => {
-      let typeOutput =
-        p.type === "course"
-          ? "Course"
-          : p.type === "internship"
-            ? "Internship"
-            : "Assessment";
+    const formattedPayments = await Promise.all(
+      rawPayments.map(async (p: any) => {
+        let typeOutput =
+          p.type === "course"
+            ? "Course"
+            : p.type === "internship"
+              ? "Internship"
+              : "Assessment";
 
-      let item = "Jobseeker Registration Fee";
-      if (p.user?.userType === "student") {
-        item = "Student Registration Fee";
-      }
-      let coursePrice = 1000;
-      if (p.type === "course" && p.courseId) {
-        item = p.courseId.title;
-        coursePrice = p.courseId.price ?? 0;
-        if (p.courseId.type === "Workshop") {
-          typeOutput = "Workshop";
+        let item = "Jobseeker Registration Fee";
+        if (p.user?.userType === "student") {
+          item = "Student Registration Fee";
         }
-      } else if (p.type === "internship" && p.internshipId) {
-        item = p.internshipId.title;
-        coursePrice = p.internshipId.fee ?? 0;
-      }
+        let coursePrice = 1000;
+        if (p.type === "course" && p.courseId) {
+          item = p.courseId.title;
+          coursePrice = p.courseId.price ?? 0;
+          if (p.courseId.type === "Workshop") {
+            typeOutput = "Workshop";
+          }
+        } else if (p.type === "internship" && p.internshipId) {
+          item = p.internshipId.title;
+          coursePrice = p.internshipId.fee ?? 0;
+        }
 
-      const name = p.user?.name || "Unknown User";
-      const initials = name
-        .split(" ")
-        .map((n: string) => n[0])
-        .join("")
-        .toUpperCase();
+        const name = p.user?.name || "Unknown User";
+        const initials = name
+          .split(" ")
+          .map((n: string) => n[0])
+          .join("")
+          .toUpperCase();
 
-      let statusStr: "Completed" | "Pending" | "Failed" | "Refunded" =
-        "Pending";
-      if (p.status === "verified") statusStr = "Completed";
-      if (p.status === "failed") statusStr = "Failed";
-      if (p.status === "refunded") statusStr = "Refunded";
+        let statusStr: "Completed" | "Pending" | "Failed" | "Refunded" =
+          "Pending";
+        if (p.status === "verified") statusStr = "Completed";
+        if (p.status === "failed") statusStr = "Failed";
+        if (p.status === "refunded") statusStr = "Refunded";
 
-      const formattedDate = new Date(p.createdAt).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      });
+        const formattedDate = new Date(p.createdAt).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        });
 
-      return {
-        id: p._id.toString(),
-        transactionId: p.utrNumber,
-        receiptUrl: p.receiptUrl || "",
-        user: {
-          name,
-          email: p.user?.email || "",
-          avatar: initials,
-        },
-        type: typeOutput,
-        item,
-        amount: p.amount,
-        coursePrice,
-        paymentMethod: "UPI / Bank Transfer",
-        date: formattedDate,
-        status: statusStr,
-        billingDetails: p.billingDetails || null,
-        refundStatus: p.refundStatus || "none",
-        refundRequestReason: p.refundRequestReason || "",
-        refundRejectReason: p.refundRejectReason || "",
-        refundAccountDetails: p.refundAccountDetails || "",
-      };
-    });
+        // Fetch transaction history for same user and course/internship/registration
+        let history: any[] = [];
+        if (p.user) {
+          const query: any = { user: p.user._id };
+          if (p.courseId) query.courseId = p.courseId._id;
+          else if (p.internshipId) query.internshipId = p.internshipId._id;
+          else if (p.type === "registration") query.type = "registration";
+
+          const otherPayments = await Payment.find(query).sort("-createdAt").lean();
+          history = otherPayments.map((op: any) => ({
+            id: op._id.toString(),
+            amount: op.amount,
+            utrNumber: op.utrNumber,
+            status: op.status === "verified" ? "Completed" : op.status === "failed" ? "Failed" : op.status === "refunded" ? "Refunded" : "Pending",
+            date: new Date(op.createdAt).toLocaleDateString("en-US", {
+              month: "short",
+              day: "numeric",
+              year: "numeric",
+            }),
+          }));
+        }
+
+        return {
+          id: p._id.toString(),
+          transactionId: p.utrNumber,
+          receiptUrl: p.receiptUrl || "",
+          user: {
+            name,
+            email: p.user?.email || "",
+            avatar: initials,
+          },
+          type: typeOutput,
+          item,
+          amount: p.amount,
+          coursePrice,
+          paymentMethod: "UPI / Bank Transfer",
+          date: formattedDate,
+          status: statusStr,
+          billingDetails: p.billingDetails || null,
+          refundStatus: p.refundStatus || "none",
+          refundRequestReason: p.refundRequestReason || "",
+          refundRejectReason: p.refundRejectReason || "",
+          refundAccountDetails: p.refundAccountDetails || "",
+          history,
+        };
+      })
+    );
 
     // Compute Stats
     const [
@@ -850,7 +875,7 @@ export const updatePaymentStatus = async (
 ): Promise<void> => {
   try {
     const { id } = req.params;
-    const { status } = req.body;
+    const { status, rejectionReason, amount } = req.body;
 
     if (!["verified", "failed"].includes(status)) {
       res.status(400).json({ success: false, message: "Invalid status value" });
@@ -864,6 +889,14 @@ export const updatePaymentStatus = async (
     }
 
     payment.status = status;
+    if (status === "failed") {
+      payment.rejectionReason = rejectionReason || "";
+    } else if (status === "verified" && amount !== undefined) {
+      const parsedAmount = Number(amount);
+      if (!isNaN(parsedAmount) && parsedAmount > 0) {
+        payment.amount = parsedAmount;
+      }
+    }
     await payment.save();
 
     // ---- Send SMS and Email if verified ----
@@ -933,29 +966,46 @@ export const updatePaymentStatus = async (
       const Enrollment = require("../models/Enrollment").default;
       const Course = require("../models/Course").default;
 
-      // Upsert enrollment
-      await Enrollment.findOneAndUpdate(
-        { courseId: payment.courseId, studentId: payment.user },
-        {
-          courseId: payment.courseId,
+      // Calculate total verified paid for this course
+      const verifiedPayments = await Payment.find({
+        user: payment.user,
+        courseId: payment.courseId,
+        status: "verified",
+        type: "course",
+      });
+      const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+
+      const course = await Course.findById(payment.courseId);
+      const basePrice = course ? (course.price ?? 0) : 0;
+      const GST_RATE = 0.18;
+      const gstAmount = Math.round(basePrice * GST_RATE);
+      const totalWithGst = basePrice + gstAmount;
+
+      if (totalVerifiedPaid >= totalWithGst) {
+        // Upsert enrollment
+        await Enrollment.findOneAndUpdate(
+          { courseId: payment.courseId, studentId: payment.user },
+          {
+            courseId: payment.courseId,
+            studentId: payment.user,
+            enrolledDate: new Date(),
+            status: "On Track",
+          },
+          { upsert: true, new: true },
+        );
+
+        // Increment course enrolled count
+        await Course.findByIdAndUpdate(payment.courseId, {
+          $inc: { enrolled: 1 },
+        });
+
+        // Log student activity
+        const StudentActivity = require("../models/StudentActivity").default;
+        await StudentActivity.create({
           studentId: payment.user,
-          enrolledDate: new Date(),
-          status: "On Track",
-        },
-        { upsert: true, new: true },
-      );
-
-      // Increment course enrolled count
-      const course = await Course.findByIdAndUpdate(payment.courseId, {
-        $inc: { enrolled: 1 },
-      });
-
-      // Log student activity
-      const StudentActivity = require("../models/StudentActivity").default;
-      await StudentActivity.create({
-        studentId: payment.user,
-        text: `Approved enrollment in ${course ? course.title : "Course"}.`,
-      });
+          text: `Approved enrollment in ${course ? course.title : "Course"}.`,
+        });
+      }
     }
 
     // If verified and type is internship, approve registration

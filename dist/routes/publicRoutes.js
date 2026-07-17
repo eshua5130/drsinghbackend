@@ -17,5 +17,6 @@ router.get("/web-management/leadership", (0, cacheMiddleware_1.cacheResponse)(30
 router.get("/blogs", (0, cacheMiddleware_1.cacheResponse)(30), publicController_1.getPublicBlogs);
 router.get("/blogs/:slug", (0, cacheMiddleware_1.cacheResponse)(30), publicController_1.getPublicBlogBySlug);
 router.get("/payment-info", (0, cacheMiddleware_1.cacheResponse)(30), publicController_1.getPaymentInfo);
+router.get("/qr-code", publicController_1.getQRCodeImage);
 exports.default = router;
 //# sourceMappingURL=publicRoutes.js.map

@@ -11,7 +11,8 @@ import {
   getPublicCertificate,
   getPublicBlogs,
   getPublicBlogBySlug,
-  getPaymentInfo
+  getPaymentInfo,
+  getQRCodeImage
 } from "../controllers/publicController";
 import { cacheResponse } from "../middleware/cacheMiddleware";
 
@@ -33,5 +34,6 @@ router.get("/blogs", cacheResponse(30), getPublicBlogs);
 router.get("/blogs/:slug", cacheResponse(30), getPublicBlogBySlug);
 
 router.get("/payment-info", cacheResponse(30), getPaymentInfo);
+router.get("/qr-code", getQRCodeImage);
 
 export default router;

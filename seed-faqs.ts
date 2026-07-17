@@ -111,7 +111,7 @@ const faqs = [
     order: 7,
     question: "Can I apply for multiple jobs at the same time?",
     answer:
-      "Yes. There is no limit on the number of jobs you can apply for. Your application dashboard lets you track all submitted applications and their current status (Pending, Shortlisted, Interview Scheduled, Rejected, Hired) in real time.",
+      "Yes. There is no limit on the number of jobs you can apply for. Your application dashboard lets you track all submitted applications and their current status (Pending, Shortlisted, Interview Scheduled, Rejected, Hired) in real time, depending on your qualification and verified skills. The data supported by AI will match your background with job requirement, responsibilities.",
   },
   {
     section: "job-placement",
@@ -125,7 +125,7 @@ const faqs = [
     order: 9,
     question: "What job types and work modes are available on SDT Academy?",
     answer:
-      "SDT Academy lists jobs across multiple types including Full-time, Part-time, Contract, Internship, Freelance, and Remote positions. Work modes available are On-site, Remote, and Hybrid. You can filter by these options on the Jobs page to find opportunities that match your preferences.",
+      "SDT Academy lists jobs across multiple professional categories and types including Full-time, Part-time, Contract, Internship, Freelance, and Remote positions. Work modes available are On-site, Remote, and Hybrid. You can filter by these options on the Jobs page to find opportunities that match your preferences. Depending on the job category, your profile will be visible for the employers from vide range from Government sector, Private sector, corporate houses, teaching and non-teaching hospitals and multinational companies, contract hiring agencies or persons for home care, to name a few.",
   },
   {
     section: "job-placement",
