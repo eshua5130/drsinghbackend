@@ -49,13 +49,26 @@ const sendMobileOtp = async (req, res) => {
         }
         const { mobile } = req.body;
         if (!mobile || mobile.trim().length !== 10) {
-            res.status(400).json({ success: false, message: "Valid 10-digit mobile number is required" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Valid 10-digit mobile number is required",
+            });
             return;
         }
         // Check if phone number is already registered by another user
-        const existingUser = await User_1.default.findOne({ phone: mobile, _id: { $ne: req.user.id } });
+        const existingUser = await User_1.default.findOne({
+            phone: mobile,
+            _id: { $ne: req.user.id },
+        });
         if (existingUser) {
-            res.status(409).json({ success: false, message: "Mobile number is already registered" });
+            res
+                .status(409)
+                .json({
+                success: false,
+                message: "Mobile number is already registered",
+            });
             return;
         }
         const localOtp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -76,7 +89,9 @@ const sendMobileOtp = async (req, res) => {
     }
     catch (err) {
         console.error("sendMobileOtp error:", err);
-        res.status(500).json({ success: false, message: err.message || "Server error" });
+        res
+            .status(500)
+            .json({ success: false, message: err.message || "Server error" });
     }
 };
 exports.sendMobileOtp = sendMobileOtp;
@@ -94,11 +109,18 @@ const verifyMobileOtp = async (req, res) => {
             return;
         }
         if (!profile.phone) {
-            res.status(400).json({ success: false, message: "No mobile number on file. Please send OTP first." });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "No mobile number on file. Please send OTP first.",
+            });
             return;
         }
         if (!profile.phoneOtp || !profile.phoneOtpExpiry) {
-            res.status(400).json({ success: false, message: "No OTP sent for this number" });
+            res
+                .status(400)
+                .json({ success: false, message: "No OTP sent for this number" });
             return;
         }
         if (profile.phoneOtpExpiry < new Date()) {
@@ -120,11 +142,20 @@ const verifyMobileOtp = async (req, res) => {
         catch (err) {
             console.error("Failed to sync verified phone number to User:", err);
         }
-        res.json({ success: true, message: "Mobile number verified successfully", profile });
+        res.json({
+            success: true,
+            message: "Mobile number verified successfully",
+            profile,
+        });
     }
     catch (err) {
         console.error("verifyMobileOtp error:", err);
-        res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
+        res
+            .status(400)
+            .json({
+            success: false,
+            message: err.message || "OTP verification failed",
+        });
     }
 };
 exports.verifyMobileOtp = verifyMobileOtp;
@@ -137,9 +168,17 @@ const sendEmailOtp = async (req, res) => {
             return;
         }
         // Check if email is already registered by another user
-        const existingUser = await User_1.default.findOne({ email: email.toLowerCase(), _id: { $ne: req.user.id } });
+        const existingUser = await User_1.default.findOne({
+            email: email.toLowerCase(),
+            _id: { $ne: req.user.id },
+        });
         if (existingUser) {
-            res.status(409).json({ success: false, message: "Email is already in use by another account" });
+            res
+                .status(409)
+                .json({
+                success: false,
+                message: "Email is already in use by another account",
+            });
             return;
         }
         const otp = Math.floor(100000 + Math.random() * 900000).toString();
@@ -147,7 +186,7 @@ const sendEmailOtp = async (req, res) => {
         // Store in User document
         await User_1.default.findByIdAndUpdate(req.user.id, {
             emailOtp: otp,
-            emailOtpExpiry: expiry
+            emailOtpExpiry: expiry,
         });
         try {
             await (0, msg91_1.sendEmailOtpViaMSG91)(email, otp);
@@ -161,7 +200,9 @@ const sendEmailOtp = async (req, res) => {
     }
     catch (err) {
         console.error("sendEmailOtp error:", err);
-        res.status(500).json({ success: false, message: err.message || "Server error" });
+        res
+            .status(500)
+            .json({ success: false, message: err.message || "Server error" });
     }
 };
 exports.sendEmailOtp = sendEmailOtp;
@@ -180,7 +221,12 @@ const verifyEmailOtp = async (req, res) => {
             return;
         }
         if (!user.emailOtp || !user.emailOtpExpiry) {
-            res.status(400).json({ success: false, message: "No OTP sent for this email address" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "No OTP sent for this email address",
+            });
             return;
         }
         if (user.emailOtpExpiry < new Date()) {
@@ -203,7 +249,12 @@ const verifyEmailOtp = async (req, res) => {
     }
     catch (err) {
         console.error("verifyEmailOtp error:", err);
-        res.status(400).json({ success: false, message: err.message || "OTP verification failed" });
+        res
+            .status(400)
+            .json({
+            success: false,
+            message: err.message || "OTP verification failed",
+        });
     }
 };
 exports.verifyEmailOtp = verifyEmailOtp;
@@ -216,19 +267,44 @@ const savePersonalDetails = async (req, res) => {
             return;
         }
         const { firstName, lastName, fatherFirstName, fatherLastName, dateOfBirth, address, district, state, pinCode, mobile, category, } = req.body;
-        if (!firstName || !fatherFirstName || !fatherLastName || !dateOfBirth || !address || !district || !state || !pinCode || !mobile || !category) {
-            res.status(400).json({ success: false, message: "All required fields must be filled" });
+        if (!firstName ||
+            !fatherFirstName ||
+            !fatherLastName ||
+            !dateOfBirth ||
+            !address ||
+            !district ||
+            !state ||
+            !pinCode ||
+            !mobile ||
+            !category) {
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "All required fields must be filled",
+            });
             return;
         }
         if (!profile.isPhoneVerified || profile.phone !== mobile) {
-            res.status(400).json({ success: false, message: "Mobile number must be verified before proceeding" });
+            res
+                .status(400)
+                .json({
+                success: false,
+                message: "Mobile number must be verified before proceeding",
+            });
             return;
         }
         const aadhaarUrl = await (0, helpers_1.maybeUpload)(req.files?.aadhaar?.[0], "jobseeker/aadhaar");
         Object.assign(profile, {
-            firstName, lastName,
-            fatherFirstName, fatherLastName,
-            dateOfBirth, address, district, state, pinCode,
+            firstName,
+            lastName,
+            fatherFirstName,
+            fatherLastName,
+            dateOfBirth,
+            address,
+            district,
+            state,
+            pinCode,
             phone: mobile,
             socialCategory: category,
             ...(aadhaarUrl && { aadhaarUrl }),
@@ -237,7 +313,9 @@ const savePersonalDetails = async (req, res) => {
         await profile.save();
         // Sync User display name from firstName and lastName
         if (firstName) {
-            const name = lastName ? `${firstName} ${lastName}`.trim() : firstName.trim();
+            const name = lastName
+                ? `${firstName} ${lastName}`.trim()
+                : firstName.trim();
             await User_1.default.findByIdAndUpdate(req.user.id, { name });
         }
         res.json({ success: true, message: "Personal details saved", profile });
@@ -258,7 +336,9 @@ const savePaymentDetails = async (req, res) => {
         }
         const { utrNumber } = req.body;
         if (!utrNumber?.trim()) {
-            res.status(400).json({ success: false, message: "UTR number is required" });
+            res
+                .status(400)
+                .json({ success: false, message: "UTR number is required" });
             return;
         }
         const receiptUrl = await (0, helpers_1.maybeUpload)(req.files?.receipt?.[0], "jobseeker/receipts");
@@ -345,7 +425,9 @@ const saveExperience = async (req, res) => {
             return;
         }
         const { experience } = req.body;
-        profile.workExperience = Array.isArray(experience) ? experience : JSON.parse(experience || "[]");
+        profile.workExperience = Array.isArray(experience)
+            ? experience
+            : JSON.parse(experience || "[]");
         profile.registrationStep = Math.max(profile.registrationStep, 5);
         await profile.save();
         res.json({ success: true, message: "Experience saved" });
@@ -366,8 +448,12 @@ const saveCategoryDetails = async (req, res) => {
         }
         const { jobCategories, preferredLocations, expectedSalary, noticePeriod } = req.body;
         Object.assign(profile, {
-            jobCategories: Array.isArray(jobCategories) ? jobCategories : JSON.parse(jobCategories || "[]"),
-            preferredLocations: Array.isArray(preferredLocations) ? preferredLocations : JSON.parse(preferredLocations || "[]"),
+            jobCategories: Array.isArray(jobCategories)
+                ? jobCategories
+                : JSON.parse(jobCategories || "[]"),
+            preferredLocations: Array.isArray(preferredLocations)
+                ? preferredLocations
+                : JSON.parse(preferredLocations || "[]"),
             expectedSalary,
             noticePeriod,
             registrationStep: Math.max(profile.registrationStep, 6),
@@ -392,7 +478,9 @@ const saveSkills = async (req, res) => {
         const { skills, languages, educationDetails } = req.body;
         Object.assign(profile, {
             skills: Array.isArray(skills) ? skills : JSON.parse(skills || "[]"),
-            languages: Array.isArray(languages) ? languages : JSON.parse(languages || "[]"),
+            languages: Array.isArray(languages)
+                ? languages
+                : JSON.parse(languages || "[]"),
             registrationStep: Math.max(profile.registrationStep, 7),
         });
         if (educationDetails) {
@@ -401,7 +489,7 @@ const saveSkills = async (req, res) => {
                 postgraduate: {
                     ...profile.educationDetails?.postgraduate,
                     ...educationDetails.postgraduate,
-                }
+                },
             };
             profile.markModified("educationDetails");
         }
@@ -447,9 +535,13 @@ const saveDocuments = async (req, res) => {
                 console.error("Error parsing keptExperienceCertificatesUrls", err);
             }
         }
-        if (files?.experienceCertificates && files.experienceCertificates.length > 0) {
+        if (files?.experienceCertificates &&
+            files.experienceCertificates.length > 0) {
             const urls = await Promise.all(files.experienceCertificates.map((f) => (0, helpers_1.maybeUpload)(f, "jobseeker/experienceCertificates")));
-            experienceCertificatesUrls = [...experienceCertificatesUrls, ...urls.filter(Boolean)];
+            experienceCertificatesUrls = [
+                ...experienceCertificatesUrls,
+                ...urls.filter(Boolean),
+            ];
         }
         // Additional Documents
         let additionalDocumentsUrls = [];
@@ -463,19 +555,25 @@ const saveDocuments = async (req, res) => {
         }
         if (files?.additionalDocuments && files.additionalDocuments.length > 0) {
             const urls = await Promise.all(files.additionalDocuments.map((f) => (0, helpers_1.maybeUpload)(f, "jobseeker/additionalDocuments")));
-            additionalDocumentsUrls = [...additionalDocumentsUrls, ...urls.filter(Boolean)];
+            additionalDocumentsUrls = [
+                ...additionalDocumentsUrls,
+                ...urls.filter(Boolean),
+            ];
         }
         const [photoUrl, signatureUrl] = await Promise.all([
             (0, helpers_1.maybeUpload)(files?.photo?.[0], "jobseeker/photos"),
             (0, helpers_1.maybeUpload)(files?.signature?.[0], "jobseeker/signatures"),
         ]);
-        if (req.body.keptResumeUrls !== undefined || (files?.resume && files.resume.length > 0)) {
+        if (req.body.keptResumeUrls !== undefined ||
+            (files?.resume && files.resume.length > 0)) {
             profile.resumeUrl = JSON.stringify(resumeUrls);
         }
-        if (req.body.keptExperienceCertificatesUrls !== undefined || (files?.experienceCertificates && files.experienceCertificates.length > 0)) {
+        if (req.body.keptExperienceCertificatesUrls !== undefined ||
+            (files?.experienceCertificates && files.experienceCertificates.length > 0)) {
             profile.experienceCertificatesUrl = JSON.stringify(experienceCertificatesUrls);
         }
-        if (req.body.keptAdditionalDocumentsUrls !== undefined || (files?.additionalDocuments && files.additionalDocuments.length > 0)) {
+        if (req.body.keptAdditionalDocumentsUrls !== undefined ||
+            (files?.additionalDocuments && files.additionalDocuments.length > 0)) {
             profile.additionalDocumentsUrl = JSON.stringify(additionalDocumentsUrls);
         }
         if (photoUrl)

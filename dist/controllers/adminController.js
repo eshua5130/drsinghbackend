@@ -8,6 +8,7 @@ const User_1 = __importDefault(require("../models/User"));
 const Payment_1 = __importDefault(require("../models/Payment"));
 const Job_1 = __importDefault(require("../models/Job"));
 const JobApplication_1 = __importDefault(require("../models/JobApplication"));
+const InternshipApplication_1 = __importDefault(require("../models/InternshipApplication"));
 const Enrollment_1 = __importDefault(require("../models/Enrollment"));
 const Course_1 = __importDefault(require("../models/Course"));
 const Internship_1 = __importDefault(require("../models/Internship"));
@@ -573,6 +574,17 @@ const getPayments = async (req, res) => {
             else if (p.type === "internship" && p.internshipId) {
                 item = p.internshipId.title;
                 coursePrice = p.internshipId.fee ?? 0;
+                const uId = p.user?._id || p.user;
+                const iId = p.internshipId?._id || p.internshipId;
+                if (uId && iId) {
+                    const application = await InternshipApplication_1.default.findOne({
+                        internshipId: iId,
+                        studentId: uId,
+                    }).lean();
+                    if (application && application.finalFee !== undefined && application.finalFee !== null) {
+                        coursePrice = Number(application.finalFee);
+                    }
+                }
             }
             const name = p.user?.name || "Unknown User";
             const initials = name
@@ -885,16 +897,34 @@ const updatePaymentStatus = async (req, res) => {
             payment.type === "internship" &&
             payment.internshipId) {
             const InternshipApplication = require("../models/InternshipApplication").default;
-            await InternshipApplication.findOneAndUpdate({
+            const application = await InternshipApplication.findOne({
                 internshipId: payment.internshipId,
                 studentId: payment.user,
-            }, { status: "Registered", paymentId: payment._id });
-            // Log student activity
-            const StudentActivity = require("../models/StudentActivity").default;
-            await StudentActivity.create({
-                studentId: payment.user,
-                text: `Approved registration payment for internship.`,
             });
+            if (application) {
+                const verifiedPayments = await Payment_1.default.find({
+                    user: payment.user,
+                    internshipId: payment.internshipId,
+                    status: "verified",
+                    type: "internship",
+                });
+                const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+                const basePrice = application.finalFee ?? 0;
+                const GST_RATE = 0.18;
+                const gstAmount = Math.round(basePrice * GST_RATE);
+                const totalWithGst = basePrice + gstAmount;
+                if (totalVerifiedPaid >= totalWithGst) {
+                    application.status = "Registered";
+                    application.paymentId = payment._id;
+                    await application.save();
+                    // Log student activity
+                    const StudentActivity = require("../models/StudentActivity").default;
+                    await StudentActivity.create({
+                        studentId: payment.user,
+                        text: `Approved registration payment for internship.`,
+                    });
+                }
+            }
         }
         res.json({
             success: true,

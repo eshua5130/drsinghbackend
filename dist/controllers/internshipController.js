@@ -492,11 +492,23 @@ const getStudentInternshipById = async (req, res) => {
             internshipId: id,
             studentId: req.user.id,
         }).lean();
+        // Fetch payment history
+        const payments = await Payment_1.default.find({
+            user: req.user.id,
+            internshipId: id,
+        }).lean();
+        const totalVerifiedPaid = payments
+            .filter((p) => p.status === "verified" || p.status === "completed")
+            .reduce((sum, p) => sum + p.amount, 0);
+        const hasPendingPayment = payments.some((p) => p.status === "pending");
         res.json({
             success: true,
             internship,
             applied: !!application,
             application,
+            payments,
+            totalVerifiedPaid,
+            hasPendingPayment,
         });
     }
     catch (error) {
@@ -553,9 +565,25 @@ const getStudentAppliedInternships = async (req, res) => {
             if (internship && !internship.isDirectPost) {
                 delete internship.company;
             }
+            // Fetch payment history for this application
+            const payments = await Payment_1.default.find({
+                user: req.user.id,
+                internshipId: app.internshipId,
+            }).lean();
+            const totalVerifiedPaid = payments
+                .filter((p) => p.status === "verified" || p.status === "completed")
+                .reduce((sum, p) => sum + p.amount, 0);
+            const basePrice = app.finalFee ?? 0;
+            const GST_RATE = 0.18;
+            const gstAmount = Math.round(basePrice * GST_RATE);
+            const totalWithGst = basePrice + gstAmount;
+            const remainingBalance = Math.max(0, totalWithGst - totalVerifiedPaid);
             return {
                 ...app,
                 internshipId: internship || app.internshipId,
+                totalVerifiedPaid,
+                remainingBalance,
+                totalWithGst,
             };
         }));
         res.json({ success: true, applications: populatedApps });
@@ -779,6 +807,33 @@ const checkoutInternship = async (req, res) => {
                 .json({ success: false, message: "Application not found" });
             return;
         }
+        // Calculate total verified payments
+        const verifiedPayments = await Payment_1.default.find({
+            user: req.user.id,
+            internshipId: id,
+            status: "verified",
+            type: "internship",
+        });
+        const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+        const basePrice = application.finalFee ?? 0;
+        const GST_RATE = 0.18;
+        const gstAmount = Math.round(basePrice * GST_RATE);
+        const totalWithGst = basePrice + gstAmount;
+        if (totalVerifiedPaid >= totalWithGst) {
+            res.status(400).json({
+                success: false,
+                message: "You have already paid the full amount for this internship.",
+            });
+            return;
+        }
+        const remainingBalance = totalWithGst - totalVerifiedPaid;
+        if (Number(amount) > remainingBalance) {
+            res.status(400).json({
+                success: false,
+                message: `Amount exceeds the remaining balance of ₹${remainingBalance}.`,
+            });
+            return;
+        }
         // Check for existing pending payment
         const existingPayment = await Payment_1.default.findOne({
             user: req.user.id,
@@ -820,6 +875,9 @@ const checkoutInternship = async (req, res) => {
             type: "internship",
             internshipId: id,
         });
+        // Link this pending payment to the application so the frontend knows a payment was attempted
+        application.paymentId = payment._id;
+        await application.save();
         // Send payment submission notification
         try {
             const user = await User_1.default.findById(req.user.id);

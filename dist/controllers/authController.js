@@ -230,8 +230,9 @@ const register = async (req, res) => {
                 role: user.userType,
                 status: "pending",
                 isEmailVerified: true,
+                registrationStep: 1,
+                registrationCompleted: resolvedPortal === "student",
             },
-            registrationStep: 1,
         });
     }
     catch (error) {
@@ -329,9 +330,11 @@ const login = async (req, res) => {
             }
         }
         let registrationStep;
-        if (user.userType === "jobseeker") {
+        let registrationCompleted;
+        if (user.userType === "jobseeker" || user.userType === "student") {
             const jsProfile = await JobseekerProfile_1.default.findOne({ user: user._id }).select("registrationStep registrationCompleted").lean();
             registrationStep = jsProfile?.registrationStep ?? 1;
+            registrationCompleted = jsProfile?.registrationCompleted ?? (user.userType === "student");
         }
         res.status(200).json({
             success: true,
@@ -344,8 +347,9 @@ const login = async (req, res) => {
                 adminRole: adminRoleName,
                 permissions,
                 status: user.status,
+                ...(registrationStep !== undefined && { registrationStep }),
+                ...(registrationCompleted !== undefined && { registrationCompleted }),
             },
-            ...(registrationStep !== undefined && { registrationStep }),
         });
     }
     catch (error) {

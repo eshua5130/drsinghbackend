@@ -650,6 +650,7 @@ export const getPayments = async (
           item = "Student Registration Fee";
         }
         let coursePrice = 1000;
+        let originalPrice = coursePrice;
         if (p.type === "course" && p.courseId) {
           item = p.courseId.title;
           coursePrice = p.courseId.price ?? 0;
@@ -659,14 +660,16 @@ export const getPayments = async (
         } else if (p.type === "internship" && p.internshipId) {
           item = p.internshipId.title;
           coursePrice = p.internshipId.fee ?? 0;
-          
-          if (p.user?._id && p.internshipId._id) {
+          originalPrice = coursePrice;
+          const uId = p.user?._id || p.user;
+          const iId = p.internshipId?._id || p.internshipId;
+          if (uId && iId) {
             const application = await InternshipApplication.findOne({
-              internshipId: p.internshipId._id,
-              studentId: p.user._id,
+              internshipId: iId,
+              studentId: uId,
             }).lean();
-            if (application && typeof application.finalFee === "number") {
-              coursePrice = application.finalFee;
+            if (application && application.finalFee !== undefined && application.finalFee !== null) {
+              coursePrice = Number(application.finalFee);
             }
           }
         }
@@ -725,6 +728,7 @@ export const getPayments = async (
           item,
           amount: p.amount,
           coursePrice,
+          originalPrice,
           paymentMethod: "UPI / Bank Transfer",
           date: formattedDate,
           status: statusStr,
