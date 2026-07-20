@@ -273,15 +273,10 @@ exports.getTestResults = getTestResults;
 // ─── Skill Test Assignment (Admin) ───────────────────────────────────────────
 const assignSkillTest = async (req, res) => {
     try {
-        const { studentId, testId } = req.body;
-        if (!studentId || !testId) {
-            res.status(400).json({ success: false, message: "studentId and testId are required" });
-            return;
-        }
-        // Check student
-        const student = await User_1.default.findById(studentId);
-        if (!student || student.userType !== "student") {
-            res.status(404).json({ success: false, message: "Student not found" });
+        const { studentId, studentIds, testId } = req.body;
+        const idsToAssign = studentIds || (studentId ? [studentId] : []);
+        if (idsToAssign.length === 0 || !testId) {
+            res.status(400).json({ success: false, message: "studentId(s) and testId are required" });
             return;
         }
         // Check test
@@ -290,29 +285,40 @@ const assignSkillTest = async (req, res) => {
             res.status(404).json({ success: false, message: "Skill test not found" });
             return;
         }
-        // Check course enrollment
-        const isEnrolled = await Enrollment_1.default.exists({ courseId: test.course, studentId });
-        if (!isEnrolled) {
-            res.status(400).json({ success: false, message: "Student is not enrolled in the course associated with this test" });
-            return;
+        const assignedCount = [];
+        const skippedCount = [];
+        for (const sid of idsToAssign) {
+            // Check student
+            const student = await User_1.default.findById(sid);
+            if (!student || student.userType !== "student") {
+                skippedCount.push(sid);
+                continue;
+            }
+            // Check course enrollment
+            const isEnrolled = await Enrollment_1.default.exists({ courseId: test.course, studentId: sid });
+            if (!isEnrolled) {
+                skippedCount.push(sid);
+                continue;
+            }
+            // Check if already assigned
+            const existingAssignment = await AssignedTest_1.default.findOne({ testId, studentId: sid });
+            if (existingAssignment) {
+                skippedCount.push(sid);
+                continue;
+            }
+            // Create assignment
+            await AssignedTest_1.default.create({
+                testId,
+                studentId: sid,
+                courseId: test.course,
+                status: "Assigned"
+            });
+            assignedCount.push(sid);
         }
-        // Check if already assigned
-        const existingAssignment = await AssignedTest_1.default.findOne({ testId, studentId });
-        if (existingAssignment) {
-            res.status(400).json({ success: false, message: "This test is already assigned to the student" });
-            return;
-        }
-        // Create assignment
-        const assignment = await AssignedTest_1.default.create({
-            testId,
-            studentId,
-            courseId: test.course,
-            status: "Assigned"
-        });
         res.status(201).json({
             success: true,
-            message: "Skill test assigned successfully",
-            assignment
+            message: `Skill test assigned successfully to ${assignedCount.length} students. Skipped ${skippedCount.length}.`,
+            assignedCount: assignedCount.length
         });
     }
     catch (error) {

@@ -1087,6 +1087,7 @@ const updateAdminApplicationStatus = async (req, res) => {
             "Registered",
             "Rejected",
             "Shortlisted",
+            "Completed",
         ].includes(status)) {
             res
                 .status(400)

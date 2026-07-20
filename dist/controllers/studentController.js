@@ -740,13 +740,15 @@ const getStudentAssignedTests = async (req, res) => {
         const assignments = await AssignedTest_1.default.find({ studentId })
             .populate({
             path: "testId",
+            match: { status: "Active" },
             populate: { path: "course", select: "title" },
         })
             .populate("resultId")
             .lean();
+        const activeAssignments = assignments.filter((a) => a.testId != null);
         res.json({
             success: true,
-            assignments: assignments.map((a) => ({
+            assignments: activeAssignments.map((a) => ({
                 _id: a._id.toString(),
                 testId: a.testId?._id?.toString() ?? "",
                 testTitle: a.testId?.title ?? "Unknown Test",
@@ -791,10 +793,10 @@ const getStudentAssignedTestById = async (req, res) => {
         })
             .populate("resultId")
             .lean();
-        if (!assignment) {
+        if (!assignment || !assignment.testId || assignment.testId.status !== "Active") {
             res
                 .status(404)
-                .json({ success: false, message: "Assigned test not found" });
+                .json({ success: false, message: "Assigned test not found or not active" });
             return;
         }
         res.json({
@@ -840,11 +842,11 @@ const getStudentAssignedTestQuestions = async (req, res) => {
         const assignment = await AssignedTest_1.default.findOne({
             _id: assignedTestId,
             studentId,
-        });
-        if (!assignment) {
+        }).populate("testId");
+        if (!assignment || !assignment.testId || assignment.testId.status !== "Active") {
             res
                 .status(404)
-                .json({ success: false, message: "Assigned test not found" });
+                .json({ success: false, message: "Assigned test not found or not active" });
             return;
         }
         const questions = await SkillQuestion_1.default.find({ testId: assignment.testId })
@@ -884,10 +886,10 @@ const submitStudentAssignedTest = async (req, res) => {
             _id: assignedTestId,
             studentId,
         }).populate("testId");
-        if (!assignment) {
+        if (!assignment || !assignment.testId || assignment.testId.status !== "Active") {
             res
                 .status(404)
-                .json({ success: false, message: "Assigned test not found" });
+                .json({ success: false, message: "Assigned test not found or not active" });
             return;
         }
         if (assignment.status === "Completed") {

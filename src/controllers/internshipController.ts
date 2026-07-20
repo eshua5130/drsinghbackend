@@ -1267,6 +1267,7 @@ export const updateAdminApplicationStatus = async (
         "Registered",
         "Rejected",
         "Shortlisted",
+        "Completed",
       ].includes(status)
     ) {
       res

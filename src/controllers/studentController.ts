@@ -869,14 +869,17 @@ export const getStudentAssignedTests = async (
     const assignments = await AssignedTest.find({ studentId })
       .populate({
         path: "testId",
+        match: { status: "Active" },
         populate: { path: "course", select: "title" },
       })
       .populate("resultId")
       .lean();
 
+    const activeAssignments = assignments.filter((a: any) => a.testId != null);
+
     res.json({
       success: true,
-      assignments: assignments.map((a: any) => ({
+      assignments: activeAssignments.map((a: any) => ({
         _id: a._id.toString(),
         testId: a.testId?._id?.toString() ?? "",
         testTitle: a.testId?.title ?? "Unknown Test",
@@ -925,10 +928,10 @@ export const getStudentAssignedTestById = async (
       .populate("resultId")
       .lean();
 
-    if (!assignment) {
+    if (!assignment || !assignment.testId || assignment.testId.status !== "Active") {
       res
         .status(404)
-        .json({ success: false, message: "Assigned test not found" });
+        .json({ success: false, message: "Assigned test not found or not active" });
       return;
     }
 
@@ -978,11 +981,12 @@ export const getStudentAssignedTestQuestions = async (
     const assignment = await AssignedTest.findOne({
       _id: assignedTestId,
       studentId,
-    });
-    if (!assignment) {
+    }).populate("testId");
+    
+    if (!assignment || !assignment.testId || (assignment.testId as any).status !== "Active") {
       res
         .status(404)
-        .json({ success: false, message: "Assigned test not found" });
+        .json({ success: false, message: "Assigned test not found or not active" });
       return;
     }
 
@@ -1029,10 +1033,10 @@ export const submitStudentAssignedTest = async (
       _id: assignedTestId,
       studentId,
     }).populate("testId");
-    if (!assignment) {
+    if (!assignment || !assignment.testId || (assignment.testId as any).status !== "Active") {
       res
         .status(404)
-        .json({ success: false, message: "Assigned test not found" });
+        .json({ success: false, message: "Assigned test not found or not active" });
       return;
     }
 
