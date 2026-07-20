@@ -1023,19 +1023,23 @@ const getStudentCertificates = async (req, res) => {
         const studentId = req.user.id;
         // 1. Issued certificates
         const Certificate = require("../models/Certificate").default;
+        const InternshipApplication = require("../models/InternshipApplication").default;
         const issued = await Certificate.find({ studentId })
             .populate("courseId", "title type instructor skills")
+            .populate("internshipId", "title")
             .populate("enrollmentId", "enrolledDate updatedAt")
+            .populate("applicationId", "appliedAt updatedAt")
             .lean();
         // 2. Completed enrollments WITHOUT a certificate (pending)
-        const issuedEnrollmentIds = new Set(issued.map((c) => c.enrollmentId?._id?.toString() ?? c.enrollmentId?.toString()));
+        const issuedEnrollmentIds = new Set(issued.map((c) => c.enrollmentId?._id?.toString() ?? c.enrollmentId?.toString()).filter(Boolean));
+        const issuedApplicationIds = new Set(issued.map((c) => c.applicationId?._id?.toString() ?? c.applicationId?.toString()).filter(Boolean));
         const completedEnrollments = await Enrollment_1.default.find({
             studentId,
             status: "Completed",
         })
             .populate("courseId", "title type instructor skills")
             .lean();
-        const pending = completedEnrollments
+        const pendingCourse = completedEnrollments
             .filter((e) => !issuedEnrollmentIds.has(e._id.toString()))
             .map((e) => ({
             enrollmentId: e._id.toString(),
@@ -1047,6 +1051,25 @@ const getStudentCertificates = async (req, res) => {
             completedAt: e.updatedAt,
             progress: e.progress,
         }));
+        const completedInternships = await InternshipApplication.find({
+            studentId,
+            status: "Completed",
+        })
+            .populate("internshipId", "title")
+            .lean();
+        const pendingInternship = completedInternships
+            .filter((a) => !issuedApplicationIds.has(a._id.toString()))
+            .map((a) => ({
+            enrollmentId: a._id.toString(), // frontend expects enrollmentId
+            courseId: a.internshipId?._id?.toString() ?? "",
+            courseName: a.internshipId?.title ?? "Unknown Internship",
+            courseType: "Internship",
+            instructor: "N/A",
+            skills: [],
+            completedAt: a.updatedAt,
+            progress: 100,
+        }));
+        const pending = [...pendingCourse, ...pendingInternship];
         // 3. In-progress enrollments
         const inProgress = await Enrollment_1.default.find({
             studentId,
@@ -1059,10 +1082,10 @@ const getStudentCertificates = async (req, res) => {
             issued: issued.map((c) => ({
                 _id: c._id.toString(),
                 certificateNo: c.certificateNo,
-                courseId: c.courseId?._id?.toString() ?? "",
-                courseName: c.courseId?.title ?? c.courseName,
-                courseType: c.courseId?.type ?? "Course",
-                instructor: c.courseId?.instructor ?? "",
+                courseId: c.courseId?._id?.toString() ?? c.internshipId?._id?.toString() ?? "",
+                courseName: c.courseName || c.courseId?.title || c.internshipId?.title || "Unknown",
+                courseType: c.referenceType === "Internship" ? "Internship" : (c.courseId?.type || "Course"),
+                instructor: c.courseId?.instructor ?? "N/A",
                 skills: c.courseId?.skills ?? [],
                 issuedAt: c.issuedAt,
                 validityDate: c.validityDate,
@@ -1070,8 +1093,8 @@ const getStudentCertificates = async (req, res) => {
                 score: c.score,
                 grade: c.grade,
                 studentName: c.studentName,
-                enrolledDate: c.enrollmentId?.enrolledDate ?? c.createdAt ?? c.issuedAt,
-                completedDate: c.enrollmentId?.updatedAt ?? c.issuedAt,
+                enrolledDate: c.enrollmentId?.enrolledDate ?? c.applicationId?.appliedAt ?? c.createdAt ?? c.issuedAt,
+                completedDate: c.enrollmentId?.updatedAt ?? c.applicationId?.updatedAt ?? c.issuedAt,
             })),
             pending,
             inProgress: inProgress.map((e) => ({

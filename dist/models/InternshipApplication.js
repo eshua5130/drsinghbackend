@@ -46,7 +46,7 @@ const internshipApplicationSchema = new mongoose_1.Schema({
     coverLetter: { type: String, default: "" },
     status: {
         type: String,
-        enum: ["Applied", "Pending Payment", "Registered", "Shortlisted", "Rejected"],
+        enum: ["Applied", "Pending Payment", "Registered", "Shortlisted", "Rejected", "Completed"],
         default: "Applied",
     },
     originalFee: { type: Number, required: true, min: 0 },

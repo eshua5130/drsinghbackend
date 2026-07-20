@@ -15,7 +15,7 @@ const helpers_1 = require("./jobseeker/helpers");
 // ─── Agency Operations ────────────────────────────────────────────────────────
 const createAgencyInternship = async (req, res) => {
     try {
-        const { title, location, category, description, stipend, duration, skills, requirements, perks, country, placementLocation, medicalOwnership, medicalFacilityType, medicalAcademicStatus, } = req.body;
+        const { title, location, category, description, stipend, duration, skills, requirements, perks, country, placementLocation, medicalOwnership, medicalFacilityType, medicalAcademicStatus, startDate, endDate, } = req.body;
         const agencyProfile = await AgencyProfile_1.default.findOne({ user: req.user.id });
         if (!agencyProfile) {
             res
@@ -47,6 +47,8 @@ const createAgencyInternship = async (req, res) => {
             medicalOwnership,
             medicalFacilityType,
             medicalAcademicStatus,
+            startDate,
+            endDate,
         });
         res.status(201).json({
             success: true,
@@ -405,6 +407,8 @@ const getStudentInternships = async (req, res) => {
                 medicalOwnership: j.medicalOwnership,
                 medicalFacilityType: j.medicalFacilityType,
                 medicalAcademicStatus: j.medicalAcademicStatus,
+                startDate: j.startDate,
+                endDate: j.endDate,
                 createdAt: j.createdAt,
                 updatedAt: j.updatedAt,
             };
@@ -469,6 +473,8 @@ const getStudentInternshipById = async (req, res) => {
                     medicalOwnership: job.medicalOwnership,
                     medicalFacilityType: job.medicalFacilityType,
                     medicalAcademicStatus: job.medicalAcademicStatus,
+                    startDate: job.startDate,
+                    endDate: job.endDate,
                     createdAt: job.createdAt,
                     updatedAt: job.updatedAt,
                 };

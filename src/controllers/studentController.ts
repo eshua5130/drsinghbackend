@@ -1186,17 +1186,21 @@ export const getStudentCertificates = async (
 
     // 1. Issued certificates
     const Certificate = require("../models/Certificate").default;
+    const InternshipApplication = require("../models/InternshipApplication").default;
+
     const issued = await Certificate.find({ studentId })
       .populate("courseId", "title type instructor skills")
+      .populate("internshipId", "title")
       .populate("enrollmentId", "enrolledDate updatedAt")
+      .populate("applicationId", "appliedAt updatedAt")
       .lean();
 
     // 2. Completed enrollments WITHOUT a certificate (pending)
     const issuedEnrollmentIds = new Set(
-      issued.map(
-        (c: any) =>
-          c.enrollmentId?._id?.toString() ?? c.enrollmentId?.toString(),
-      ),
+      issued.map((c: any) => c.enrollmentId?._id?.toString() ?? c.enrollmentId?.toString()).filter(Boolean)
+    );
+    const issuedApplicationIds = new Set(
+      issued.map((c: any) => c.applicationId?._id?.toString() ?? c.applicationId?.toString()).filter(Boolean)
     );
 
     const completedEnrollments = await Enrollment.find({
@@ -1206,7 +1210,7 @@ export const getStudentCertificates = async (
       .populate("courseId", "title type instructor skills")
       .lean();
 
-    const pending = completedEnrollments
+    const pendingCourse = completedEnrollments
       .filter((e: any) => !issuedEnrollmentIds.has(e._id.toString()))
       .map((e: any) => ({
         enrollmentId: e._id.toString(),
@@ -1218,6 +1222,28 @@ export const getStudentCertificates = async (
         completedAt: e.updatedAt,
         progress: e.progress,
       }));
+
+    const completedInternships = await InternshipApplication.find({
+      studentId,
+      status: "Completed",
+    })
+      .populate("internshipId", "title")
+      .lean();
+    
+    const pendingInternship = completedInternships
+      .filter((a: any) => !issuedApplicationIds.has(a._id.toString()))
+      .map((a: any) => ({
+        enrollmentId: a._id.toString(), // frontend expects enrollmentId
+        courseId: a.internshipId?._id?.toString() ?? "",
+        courseName: a.internshipId?.title ?? "Unknown Internship",
+        courseType: "Internship",
+        instructor: "N/A",
+        skills: [],
+        completedAt: a.updatedAt,
+        progress: 100,
+      }));
+
+    const pending = [...pendingCourse, ...pendingInternship];
 
     // 3. In-progress enrollments
     const inProgress = await Enrollment.find({
@@ -1232,10 +1258,10 @@ export const getStudentCertificates = async (
       issued: issued.map((c: any) => ({
         _id: c._id.toString(),
         certificateNo: c.certificateNo,
-        courseId: c.courseId?._id?.toString() ?? "",
-        courseName: c.courseId?.title ?? c.courseName,
-        courseType: c.courseId?.type ?? "Course",
-        instructor: c.courseId?.instructor ?? "",
+        courseId: c.courseId?._id?.toString() ?? c.internshipId?._id?.toString() ?? "",
+        courseName: c.courseName || c.courseId?.title || c.internshipId?.title || "Unknown",
+        courseType: c.referenceType === "Internship" ? "Internship" : (c.courseId?.type || "Course"),
+        instructor: c.courseId?.instructor ?? "N/A",
         skills: c.courseId?.skills ?? [],
         issuedAt: c.issuedAt,
         validityDate: c.validityDate,
@@ -1244,8 +1270,8 @@ export const getStudentCertificates = async (
         grade: c.grade,
         studentName: c.studentName,
         enrolledDate:
-          (c.enrollmentId as any)?.enrolledDate ?? c.createdAt ?? c.issuedAt,
-        completedDate: (c.enrollmentId as any)?.updatedAt ?? c.issuedAt,
+          (c.enrollmentId as any)?.enrolledDate ?? (c.applicationId as any)?.appliedAt ?? c.createdAt ?? c.issuedAt,
+        completedDate: (c.enrollmentId as any)?.updatedAt ?? (c.applicationId as any)?.updatedAt ?? c.issuedAt,
       })),
       pending,
       inProgress: inProgress.map((e: any) => ({

@@ -31,6 +31,8 @@ export const createAgencyInternship = async (
       medicalOwnership,
       medicalFacilityType,
       medicalAcademicStatus,
+      startDate,
+      endDate,
     } = req.body;
 
     const agencyProfile = await AgencyProfile.findOne({ user: req.user!.id });
@@ -66,6 +68,8 @@ export const createAgencyInternship = async (
       medicalOwnership,
       medicalFacilityType,
       medicalAcademicStatus,
+      startDate,
+      endDate,
     });
 
     res.status(201).json({
@@ -473,6 +477,8 @@ export const getStudentInternships = async (
         medicalOwnership: j.medicalOwnership,
         medicalFacilityType: j.medicalFacilityType,
         medicalAcademicStatus: j.medicalAcademicStatus,
+        startDate: j.startDate,
+        endDate: j.endDate,
         createdAt: j.createdAt,
         updatedAt: j.updatedAt,
       };
@@ -543,6 +549,8 @@ export const getStudentInternshipById = async (
           medicalOwnership: job.medicalOwnership,
           medicalFacilityType: job.medicalFacilityType,
           medicalAcademicStatus: job.medicalAcademicStatus,
+          startDate: job.startDate,
+          endDate: job.endDate,
           createdAt: job.createdAt,
           updatedAt: job.updatedAt,
         } as any;

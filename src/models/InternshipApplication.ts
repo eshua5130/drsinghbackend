@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from "mongoose";
 
-export type InternshipApplicationStatus = "Applied" | "Pending Payment" | "Registered" | "Shortlisted" | "Rejected";
+export type InternshipApplicationStatus = "Applied" | "Pending Payment" | "Registered" | "Shortlisted" | "Rejected" | "Completed";
 export type WaiverStatus = "Pending" | "Approved" | "Rejected";
 
 export interface IInternshipApplication extends Document {
@@ -43,7 +43,7 @@ const internshipApplicationSchema = new Schema<IInternshipApplication>(
     coverLetter:    { type: String, default: "" },
     status: {
       type: String,
-      enum: ["Applied", "Pending Payment", "Registered", "Shortlisted", "Rejected"],
+      enum: ["Applied", "Pending Payment", "Registered", "Shortlisted", "Rejected", "Completed"],
       default: "Applied",
     },
     originalFee:    { type: Number, required: true, min: 0 },

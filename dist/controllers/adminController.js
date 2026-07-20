@@ -564,6 +564,7 @@ const getPayments = async (req, res) => {
                 item = "Student Registration Fee";
             }
             let coursePrice = 1000;
+            let originalPrice = coursePrice;
             if (p.type === "course" && p.courseId) {
                 item = p.courseId.title;
                 coursePrice = p.courseId.price ?? 0;
@@ -574,6 +575,7 @@ const getPayments = async (req, res) => {
             else if (p.type === "internship" && p.internshipId) {
                 item = p.internshipId.title;
                 coursePrice = p.internshipId.fee ?? 0;
+                originalPrice = coursePrice;
                 const uId = p.user?._id || p.user;
                 const iId = p.internshipId?._id || p.internshipId;
                 if (uId && iId) {
@@ -640,6 +642,7 @@ const getPayments = async (req, res) => {
                 item,
                 amount: p.amount,
                 coursePrice,
+                originalPrice,
                 paymentMethod: "UPI / Bank Transfer",
                 date: formattedDate,
                 status: statusStr,

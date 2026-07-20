@@ -68,6 +68,8 @@ const jobSchema = new mongoose_1.Schema({
     medicalOwnership: { type: String },
     medicalFacilityType: { type: String },
     medicalAcademicStatus: { type: String },
+    startDate: { type: Date },
+    endDate: { type: Date },
     status: {
         type: String,
         enum: ["Active", "Closed", "Draft", "Pending"],

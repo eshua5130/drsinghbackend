@@ -1,5 +1,5 @@
 import mongoose, { Document } from "mongoose";
-export type InternshipApplicationStatus = "Applied" | "Pending Payment" | "Registered" | "Shortlisted" | "Rejected";
+export type InternshipApplicationStatus = "Applied" | "Pending Payment" | "Registered" | "Shortlisted" | "Rejected" | "Completed";
 export type WaiverStatus = "Pending" | "Approved" | "Rejected";
 export interface IInternshipApplication extends Document {
     internshipId: mongoose.Types.ObjectId;

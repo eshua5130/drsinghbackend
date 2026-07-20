@@ -36,8 +36,11 @@ Object.defineProperty(exports, "__esModule", { value: true });
 const mongoose_1 = __importStar(require("mongoose"));
 const CertificateSchema = new mongoose_1.Schema({
     studentId: { type: mongoose_1.Schema.Types.ObjectId, ref: "User", required: true, index: true },
-    courseId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Course", required: true },
-    enrollmentId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Enrollment", required: true, unique: true },
+    referenceType: { type: String, enum: ["Course", "Internship"], default: "Course" },
+    courseId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Course" },
+    enrollmentId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Enrollment" },
+    internshipId: { type: mongoose_1.Schema.Types.ObjectId, ref: "Internship" },
+    applicationId: { type: mongoose_1.Schema.Types.ObjectId, ref: "InternshipApplication" },
     certificateNo: { type: String, required: true, unique: true },
     issuedAt: { type: Date, default: Date.now },
     validityDate: { type: Date, default: null },

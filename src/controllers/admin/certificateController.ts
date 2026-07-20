@@ -4,6 +4,7 @@ import { AuthRequest } from "../../types";
 import Certificate from "../../models/Certificate";
 import Enrollment from "../../models/Enrollment";
 import Course from "../../models/Course";
+import InternshipApplication from "../../models/InternshipApplication";
 import User from "../../models/User";
 
 // ─── Helper: generate unique cert number ─────────────────────────────────────
@@ -19,22 +20,32 @@ const generateCertNo = () => {
 //   issued:  all issued certificates
 export const getAdminCertificates = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    // 1. All completed enrollments
     const completedEnrollments = await Enrollment.find({ status: "Completed" })
       .populate<{ courseId: { _id: mongoose.Types.ObjectId; title: string; type: string; instructor: string } }>("courseId", "title type instructor")
       .populate<{ studentId: { _id: mongoose.Types.ObjectId; name: string; email: string } }>("studentId", "name email")
       .lean();
 
-    // 2. Enrollment IDs that already have a certificate
+    const completedInternships = await InternshipApplication.find({ status: "Completed" })
+      .populate<{ internshipId: { _id: mongoose.Types.ObjectId; title: string } }>("internshipId", "title")
+      .populate<{ studentId: { _id: mongoose.Types.ObjectId; name: string; email: string } }>("studentId", "name email")
+      .lean();
+
+    // 2. IDs that already have a certificate
+    const issuedCertificates = await Certificate.find({}).select("enrollmentId applicationId").lean();
+    
     const issuedEnrollmentIds = new Set(
-      (await Certificate.find({}).select("enrollmentId").lean()).map((c: any) => c.enrollmentId.toString())
+      issuedCertificates.map((c: any) => c.enrollmentId ? c.enrollmentId.toString() : null).filter(Boolean)
+    );
+    const issuedApplicationIds = new Set(
+      issuedCertificates.map((c: any) => c.applicationId ? c.applicationId.toString() : null).filter(Boolean)
     );
 
-    // 3. Split into pending & issued
-    const pending = completedEnrollments
+    // 3. Split into pending
+    const pendingCourse = completedEnrollments
       .filter((e: any) => !issuedEnrollmentIds.has(e._id.toString()))
       .map((e: any) => ({
-        enrollmentId:  e._id.toString(),
+        type:          "Course",
+        referenceId:   e._id.toString(), // enrollmentId
         studentId:     e.studentId?._id?.toString() ?? "",
         studentName:   e.studentId?.name ?? "Unknown",
         studentEmail:  e.studentId?.email ?? "",
@@ -43,8 +54,24 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
         courseType:    e.courseId?.type ?? "Course",
         instructor:    e.courseId?.instructor ?? "",
         completedAt:   e.updatedAt,
-        progress:      e.progress,
       }));
+
+    const pendingInternship = completedInternships
+      .filter((a: any) => !issuedApplicationIds.has(a._id.toString()))
+      .map((a: any) => ({
+        type:          "Internship",
+        referenceId:   a._id.toString(), // applicationId
+        studentId:     a.studentId?._id?.toString() ?? "",
+        studentName:   a.studentId?.name ?? "Unknown",
+        studentEmail:  a.studentId?.email ?? "",
+        courseId:      a.internshipId?._id?.toString() ?? "", // we use courseId in frontend table interchangeably
+        courseName:    a.internshipId?.title ?? "Unknown Internship",
+        courseType:    "Internship",
+        instructor:    "N/A",
+        completedAt:   a.updatedAt,
+      }));
+
+    const pending = [...pendingCourse, ...pendingInternship];
 
     const issued = await Certificate.find({})
       .populate("studentId", "name email")
@@ -61,9 +88,9 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
         studentId:    c.studentId?._id?.toString() ?? "",
         studentName:  c.studentId?.name ?? c.studentName,
         studentEmail: c.studentId?.email ?? "",
-        courseId:     c.courseId?._id?.toString() ?? "",
-        courseName:   c.courseId?.title ?? c.courseName,
-        courseType:   c.courseId?.type ?? "Course",
+        courseId:     c.courseId?._id?.toString() ?? c.internshipId?.toString() ?? "",
+        courseName:   c.courseName,
+        courseType:   c.referenceType === "Internship" ? "Internship" : (c.courseId?.type || "Course"),
         issuedAt:     c.issuedAt,
         validityDate: c.validityDate,
         courseDirector: c.courseDirector,
@@ -80,56 +107,98 @@ export const getAdminCertificates = async (req: AuthRequest, res: Response): Pro
 // ─── POST /admin/certificates/issue ─────────────────────────────────────────
 export const issueCertificate = async (req: AuthRequest, res: Response): Promise<void> => {
   try {
-    const { enrollmentId, issueDate, validityDate, courseDirector } = req.body;
+    const { referenceId, type, issueDate, validityDate, courseDirector } = req.body;
 
-    if (!enrollmentId) {
-      res.status(400).json({ success: false, message: "enrollmentId is required" });
+    // Fallback to enrollmentId if frontend hasn't updated yet
+    const targetId = referenceId || req.body.enrollmentId;
+    const certType = type || "Course";
+
+    if (!targetId) {
+      res.status(400).json({ success: false, message: "referenceId is required" });
       return;
     }
 
-    // Check enrollment exists and is completed
-    const enrollment = await Enrollment.findById(enrollmentId)
-      .populate<{ courseId: { _id: mongoose.Types.ObjectId; title: string } }>("courseId", "title")
-      .populate<{ studentId: { _id: mongoose.Types.ObjectId; name: string } }>("studentId", "name")
-      .lean();
+    let studentData: any = null;
+    let title = "";
+    let courseId = undefined;
+    let internshipId = undefined;
+    let enrollmentId = undefined;
+    let applicationId = undefined;
 
-    if (!enrollment) {
-      res.status(404).json({ success: false, message: "Enrollment not found" });
+    if (certType === "Course") {
+      const enrollment = await Enrollment.findById(targetId)
+        .populate<{ courseId: { _id: mongoose.Types.ObjectId; title: string } }>("courseId", "title")
+        .populate<{ studentId: { _id: mongoose.Types.ObjectId; name: string } }>("studentId", "name")
+        .lean();
+
+      if (!enrollment) {
+        res.status(404).json({ success: false, message: "Enrollment not found" });
+        return;
+      }
+      if (enrollment.status !== "Completed") {
+        res.status(400).json({ success: false, message: "Student has not completed this course" });
+        return;
+      }
+
+      const existing = await Certificate.findOne({ enrollmentId: targetId });
+      if (existing) {
+        res.status(400).json({ success: false, message: "Certificate already issued for this enrollment" });
+        return;
+      }
+
+      studentData = enrollment.studentId;
+      title = (enrollment.courseId as any).title;
+      courseId = (enrollment.courseId as any)._id;
+      enrollmentId = enrollment._id;
+    } else if (certType === "Internship") {
+      const application = await InternshipApplication.findById(targetId)
+        .populate<{ internshipId: { _id: mongoose.Types.ObjectId; title: string } }>("internshipId", "title")
+        .populate<{ studentId: { _id: mongoose.Types.ObjectId; name: string } }>("studentId", "name")
+        .lean();
+
+      if (!application) {
+        res.status(404).json({ success: false, message: "Application not found" });
+        return;
+      }
+      if (application.status !== "Completed") {
+        res.status(400).json({ success: false, message: "Student has not completed this internship" });
+        return;
+      }
+
+      const existing = await Certificate.findOne({ applicationId: targetId });
+      if (existing) {
+        res.status(400).json({ success: false, message: "Certificate already issued for this internship" });
+        return;
+      }
+
+      studentData = application.studentId;
+      title = (application.internshipId as any).title;
+      internshipId = (application.internshipId as any)._id;
+      applicationId = application._id;
+    } else {
+      res.status(400).json({ success: false, message: "Invalid certificate type" });
       return;
     }
 
-    if (enrollment.status !== "Completed") {
-      res.status(400).json({ success: false, message: "Student has not completed this course" });
-      return;
-    }
-
-    // Check not already issued
-    const existing = await Certificate.findOne({ enrollmentId });
-    if (existing) {
-      res.status(400).json({ success: false, message: "Certificate already issued for this enrollment" });
-      return;
-    }
-
-    const course   = enrollment.courseId as any;
-    const student  = enrollment.studentId as any;
-
-    // Generate unique cert number (retry on collision)
     let certNo = generateCertNo();
     while (await Certificate.exists({ certificateNo: certNo })) {
       certNo = generateCertNo();
     }
 
     const cert = await Certificate.create({
-      studentId:     student._id,
-      courseId:      course._id,
-      enrollmentId:  enrollment._id,
+      referenceType: certType,
+      studentId:     studentData._id,
+      courseId:      courseId,
+      internshipId:  internshipId,
+      enrollmentId:  enrollmentId,
+      applicationId: applicationId,
       certificateNo: certNo,
       issuedAt:      issueDate ? new Date(issueDate) : new Date(),
       validityDate:  validityDate ? new Date(validityDate) : null,
       courseDirector: courseDirector || "",
       issuedBy:      req.user!.id,
-      courseName:    course.title,
-      studentName:   student.name,
+      courseName:    title,
+      studentName:   studentData.name,
     });
 
     res.status(201).json({

@@ -1,8 +1,11 @@
 import mongoose, { Document } from "mongoose";
 export interface ICertificate extends Document {
     studentId: mongoose.Types.ObjectId;
-    courseId: mongoose.Types.ObjectId;
-    enrollmentId: mongoose.Types.ObjectId;
+    referenceType: "Course" | "Internship";
+    courseId?: mongoose.Types.ObjectId;
+    enrollmentId?: mongoose.Types.ObjectId;
+    internshipId?: mongoose.Types.ObjectId;
+    applicationId?: mongoose.Types.ObjectId;
     certificateNo: string;
     issuedAt: Date;
     validityDate?: Date | null;

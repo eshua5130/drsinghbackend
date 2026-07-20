@@ -21,6 +21,8 @@ export interface IInternship extends Document {
     medicalOwnership?: string;
     medicalFacilityType?: string;
     medicalAcademicStatus?: string;
+    startDate?: Date;
+    endDate?: Date;
     createdAt: Date;
     updatedAt: Date;
 }

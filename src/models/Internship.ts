@@ -23,6 +23,8 @@ export interface IInternship extends Document {
   medicalOwnership?: string;
   medicalFacilityType?: string;
   medicalAcademicStatus?: string;
+  startDate?: Date;
+  endDate?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +55,8 @@ const internshipSchema = new Schema<IInternship>(
     medicalOwnership:  { type: String, trim: true },
     medicalFacilityType: { type: String, trim: true },
     medicalAcademicStatus: { type: String, trim: true },
+    startDate:    { type: Date },
+    endDate:      { type: Date },
   },
   { timestamps: true }
 );

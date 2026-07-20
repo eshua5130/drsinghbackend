@@ -2,8 +2,11 @@ import mongoose, { Document, Schema } from "mongoose";
 
 export interface ICertificate extends Document {
   studentId: mongoose.Types.ObjectId;
-  courseId: mongoose.Types.ObjectId;
-  enrollmentId: mongoose.Types.ObjectId;
+  referenceType: "Course" | "Internship";
+  courseId?: mongoose.Types.ObjectId;
+  enrollmentId?: mongoose.Types.ObjectId;
+  internshipId?: mongoose.Types.ObjectId;
+  applicationId?: mongoose.Types.ObjectId;
   certificateNo: string;
   issuedAt: Date;
   validityDate?: Date | null;
@@ -20,8 +23,11 @@ export interface ICertificate extends Document {
 const CertificateSchema = new Schema<ICertificate>(
   {
     studentId:    { type: Schema.Types.ObjectId, ref: "User",       required: true, index: true },
-    courseId:     { type: Schema.Types.ObjectId, ref: "Course",     required: true },
-    enrollmentId: { type: Schema.Types.ObjectId, ref: "Enrollment", required: true, unique: true },
+    referenceType: { type: String, enum: ["Course", "Internship"], default: "Course" },
+    courseId:     { type: Schema.Types.ObjectId, ref: "Course" },
+    enrollmentId: { type: Schema.Types.ObjectId, ref: "Enrollment" },
+    internshipId: { type: Schema.Types.ObjectId, ref: "Internship" },
+    applicationId: { type: Schema.Types.ObjectId, ref: "InternshipApplication" },
     certificateNo: { type: String, required: true, unique: true },
     issuedAt:     { type: Date, default: Date.now },
     validityDate: { type: Date, default: null },

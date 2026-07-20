@@ -59,6 +59,8 @@ const internshipSchema = new mongoose_1.Schema({
     medicalOwnership: { type: String, trim: true },
     medicalFacilityType: { type: String, trim: true },
     medicalAcademicStatus: { type: String, trim: true },
+    startDate: { type: Date },
+    endDate: { type: Date },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("Internship", internshipSchema);
 //# sourceMappingURL=Internship.js.map

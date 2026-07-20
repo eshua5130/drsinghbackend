@@ -27,6 +27,8 @@ export interface IJob extends Document {
     medicalOwnership?: string;
     medicalFacilityType?: string;
     medicalAcademicStatus?: string;
+    startDate?: Date;
+    endDate?: Date;
     status: JobStatus;
     applications: number;
     views: number;

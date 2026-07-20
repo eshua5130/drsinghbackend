@@ -340,7 +340,25 @@ export const updateUser = async (
 
     if (fullName) user.name = fullName;
 
-    if (userType) {
+    if (userType && userType !== user.userType) {
+      const authReq = req as any;
+      const reqUser = authReq.user;
+      
+      let isSuperAdmin = false;
+      if (reqUser?.role === "superAdmin" || reqUser?.adminRoleId === "superAdmin") {
+        isSuperAdmin = true;
+      } else if (reqUser?.adminRoleId) {
+        const roleObj = await Role.findById(reqUser.adminRoleId).select("name permissions").lean();
+        if (roleObj && (roleObj.name === "Super Admin" || (roleObj.permissions && roleObj.permissions.includes("all")))) {
+          isSuperAdmin = true;
+        }
+      }
+      
+      if (!isSuperAdmin) {
+        res.status(403).json({ success: false, message: "Only Super Admins can change user roles." });
+        return;
+      }
+
       const resolvedType = resolveRole(userType);
       if (resolvedType) {
         user.userType = resolvedType;
