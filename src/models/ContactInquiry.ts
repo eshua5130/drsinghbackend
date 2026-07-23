@@ -6,6 +6,7 @@ export interface IContactInquiry extends Document {
   phone?: string;
   subject: string;
   message: string;
+  isRead: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -17,6 +18,7 @@ const contactInquirySchema = new Schema<IContactInquiry>(
     phone: { type: String, default: "" },
     subject: { type: String, required: true, trim: true },
     message: { type: String, required: true },
+    isRead: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

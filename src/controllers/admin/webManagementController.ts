@@ -309,6 +309,24 @@ export const getEnquiryById = async (req: Request, res: Response): Promise<void>
   }
 };
 
+export const markEnquiryAsRead = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const { id } = req.params;
+    const enquiry = await ContactInquiry.findByIdAndUpdate(
+      id,
+      { isRead: true },
+      { new: true }
+    );
+    if (!enquiry) {
+      res.status(404).json({ success: false, message: "Enquiry not found" });
+      return;
+    }
+    res.status(200).json({ success: true, message: "Enquiry marked as read", enquiry });
+  } catch (error: any) {
+    res.status(500).json({ success: false, message: error.message || "Failed to mark enquiry as read" });
+  }
+};
+
 export const deleteEnquiry = async (req: Request, res: Response): Promise<void> => {
   try {
     const { id } = req.params;

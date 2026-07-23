@@ -14,6 +14,7 @@ import {
   deleteLeadership,
   getEnquiries,
   getEnquiryById,
+  markEnquiryAsRead,
   deleteEnquiry,
   getBlogs,
   createBlog,
@@ -45,6 +46,7 @@ router.delete("/leadership/:id", deleteLeadership);
 // Enquiry routes
 router.get("/enquiries", getEnquiries);
 router.get("/enquiries/:id", getEnquiryById);
+router.put("/enquiries/:id/read", markEnquiryAsRead);
 router.delete("/enquiries/:id", deleteEnquiry);
 
 // Blog routes
