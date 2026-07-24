@@ -28,8 +28,8 @@ async function run() {
   const passwordArg = process.argv[3];
   const nameArg = process.argv[4] || "Super Admin";
 
-  const email = (emailArg || process.env.ADMIN_EMAIL || "").trim().toLowerCase();
-  const password = passwordArg || process.env.ADMIN_PASSWORD || "";
+  const email = (emailArg || process.env.ADMIN_EMAIL || "director@techjobconsultants.com").trim().toLowerCase();
+  const password = passwordArg || process.env.ADMIN_PASSWORD || "Super@singh123";
 
   if (!email || !password) {
     console.error("❌ Error: Email and password must be provided.");
