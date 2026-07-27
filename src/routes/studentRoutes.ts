@@ -20,6 +20,7 @@ import {
   getStudentCertificates,
   getStudentDashboard,
   rateCourse,
+  requestCourseWaiver,
 } from "../controllers/studentController";
 import { upload } from "../middleware/upload";
 
@@ -35,6 +36,7 @@ router.get("/courses", getStudentCourses);
 router.get("/courses/:id", getStudentCourseById);
 router.get("/courses/:id/content", getStudentCourseContent);
 router.post("/courses/:id/checkout", upload.fields([{ name: "receipt", maxCount: 1 }]), checkoutCourse);
+router.post("/courses/:id/waiver", requestCourseWaiver);
 router.post("/courses/:id/rate", rateCourse);
 
 router.post("/courses/:id/complete-workshop", completeWorkshop);

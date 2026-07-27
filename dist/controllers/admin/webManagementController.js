@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteBlog = exports.updateBlog = exports.createBlog = exports.getBlogs = exports.deleteEnquiry = exports.getEnquiryById = exports.getEnquiries = exports.deleteLeadership = exports.updateLeadership = exports.createLeadership = exports.getLeadership = exports.deleteTestimonial = exports.updateTestimonial = exports.createTestimonial = exports.getTestimonials = exports.deleteFAQ = exports.updateFAQ = exports.createFAQ = exports.getFAQs = void 0;
+exports.deleteBlog = exports.updateBlog = exports.createBlog = exports.getBlogs = exports.deleteEnquiry = exports.markEnquiryAsRead = exports.getEnquiryById = exports.getEnquiries = exports.deleteLeadership = exports.updateLeadership = exports.createLeadership = exports.getLeadership = exports.deleteTestimonial = exports.updateTestimonial = exports.createTestimonial = exports.getTestimonials = exports.deleteFAQ = exports.updateFAQ = exports.createFAQ = exports.getFAQs = void 0;
 const FAQ_1 = __importDefault(require("../../models/FAQ"));
 const Testimonial_1 = __importDefault(require("../../models/Testimonial"));
 const Leadership_1 = __importDefault(require("../../models/Leadership"));
@@ -316,6 +316,21 @@ const getEnquiryById = async (req, res) => {
     }
 };
 exports.getEnquiryById = getEnquiryById;
+const markEnquiryAsRead = async (req, res) => {
+    try {
+        const { id } = req.params;
+        const enquiry = await ContactInquiry_1.default.findByIdAndUpdate(id, { isRead: true }, { new: true });
+        if (!enquiry) {
+            res.status(404).json({ success: false, message: "Enquiry not found" });
+            return;
+        }
+        res.status(200).json({ success: true, message: "Enquiry marked as read", enquiry });
+    }
+    catch (error) {
+        res.status(500).json({ success: false, message: error.message || "Failed to mark enquiry as read" });
+    }
+};
+exports.markEnquiryAsRead = markEnquiryAsRead;
 const deleteEnquiry = async (req, res) => {
     try {
         const { id } = req.params;

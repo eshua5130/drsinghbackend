@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from "mongoose";
 
-export type EnrollmentStatus = "On Track" | "Needs Attention" | "Completed";
+export type EnrollmentStatus = "On Track" | "Needs Attention" | "Completed" | "Pending Waiver" | "Pending Payment";
 
 export interface IEnrollment extends Document {
   courseId: mongoose.Types.ObjectId;
@@ -13,6 +13,17 @@ export interface IEnrollment extends Document {
   rating?: number;
   ratingComment?: string;
   ratingDate?: Date;
+  waiverRequest?: {
+    requested: boolean;
+    reason: string;
+    status: "Pending" | "Approved" | "Rejected";
+    requestedAt?: Date;
+    reviewedAt?: Date;
+    reducedFee: number;
+    adminComments?: string;
+  };
+  originalPrice?: number;
+  finalPrice?: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -23,12 +34,23 @@ const enrollmentSchema = new Schema<IEnrollment>(
     studentId:          { type: Schema.Types.ObjectId, ref: "User",   required: true },
     enrolledDate:       { type: Date, default: Date.now },
     progress:           { type: Number, default: 0, min: 0, max: 100 },
-    status:             { type: String, enum: ["On Track", "Needs Attention", "Completed"], default: "On Track" },
+    status:             { type: String, enum: ["On Track", "Needs Attention", "Completed", "Pending Waiver", "Pending Payment"], default: "On Track" },
     completedLessons:   [{ type: Schema.Types.ObjectId, ref: "CourseLesson" }],
     lastAccessedLesson: { type: Schema.Types.ObjectId, ref: "CourseLesson", default: null },
     rating:             { type: Number, min: 1, max: 5 },
     ratingComment:      { type: String, default: "" },
     ratingDate:         { type: Date },
+    waiverRequest: {
+      requested: { type: Boolean, default: false },
+      reason: { type: String, default: "" },
+      status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+      requestedAt: { type: Date },
+      reviewedAt: { type: Date },
+      reducedFee: { type: Number, default: 0 },
+      adminComments: { type: String, default: "" }
+    },
+    originalPrice: { type: Number },
+    finalPrice: { type: Number }
   },
   { timestamps: true }
 );

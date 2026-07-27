@@ -13,4 +13,6 @@ export declare const deleteModule: (req: AuthRequest, res: ExpressResponse) => P
 export declare const createLesson: (req: AuthRequest, res: ExpressResponse) => Promise<void>;
 export declare const updateLesson: (req: AuthRequest, res: ExpressResponse) => Promise<void>;
 export declare const deleteLesson: (req: AuthRequest, res: ExpressResponse) => Promise<void>;
+export declare const getCourseWaivers: (_req: AuthRequest, res: ExpressResponse) => Promise<void>;
+export declare const decideCourseWaiver: (req: AuthRequest, res: ExpressResponse) => Promise<void>;
 //# sourceMappingURL=courseController.d.ts.map

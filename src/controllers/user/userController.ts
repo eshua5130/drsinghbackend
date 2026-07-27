@@ -5,6 +5,7 @@ import AgencyProfile from "../../models/AgencyProfile";
 import JobseekerProfile from "../../models/JobseekerProfile";
 import Notification from "../../models/Notification";
 import Enrollment from "../../models/Enrollment";
+import Payment from "../../models/Payment";
 import { UserRole, UserStatus, FRONTEND_ROLE_MAP } from "../../types";
 
 // Maps frontend label → backend role, falls back to raw value if already a valid role
@@ -428,6 +429,31 @@ export const updateUser = async (
         res.status(400).json({ success: false, message: "Invalid status" });
         return;
       }
+      if (s === "active" && (user.userType === "jobseeker" || user.userType === "student")) {
+        const profile = await JobseekerProfile.findOne({ user: user._id });
+        if (!profile || !profile.registrationCompleted) {
+          res.status(400).json({
+            success: false,
+            message: `Cannot approve ${user.userType}. The registration process must be completed first.`,
+          });
+          return;
+        }
+
+        const registrationPayments = await Payment.find({
+          user: user._id,
+          type: "registration",
+          status: "verified"
+        });
+        const totalPaid = registrationPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+        const REQUIRED_FEE = 1180;
+        if (totalPaid < REQUIRED_FEE) {
+          res.status(400).json({
+            success: false,
+            message: `Cannot approve ${user.userType}. User has only paid ₹${totalPaid} of ₹${REQUIRED_FEE}.`,
+          });
+          return;
+        }
+      }
       user.status = s;
     }
 
@@ -544,6 +570,32 @@ export const updateUserStatus = async (
 
     const oldUser = await User.findById(id);
     const oldStatus = oldUser ? oldUser.status : null;
+
+    if (s === "active" && oldUser && (oldUser.userType === "jobseeker" || oldUser.userType === "student")) {
+      const profile = await JobseekerProfile.findOne({ user: id });
+      if (!profile || !profile.registrationCompleted) {
+        res.status(400).json({
+          success: false,
+          message: `Cannot approve ${oldUser.userType}. The registration process must be completed first.`,
+        });
+        return;
+      }
+
+      const registrationPayments = await Payment.find({
+        user: id,
+        type: "registration",
+        status: "verified"
+      });
+      const totalPaid = registrationPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+      const REQUIRED_FEE = 1180;
+      if (totalPaid < REQUIRED_FEE) {
+        res.status(400).json({
+          success: false,
+          message: `Cannot approve ${oldUser.userType}. User has only paid ₹${totalPaid} of ₹${REQUIRED_FEE}.`,
+        });
+        return;
+      }
+    }
 
     const user = await User.findByIdAndUpdate(
       id,

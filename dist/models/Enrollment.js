@@ -39,12 +39,23 @@ const enrollmentSchema = new mongoose_1.Schema({
     studentId: { type: mongoose_1.Schema.Types.ObjectId, ref: "User", required: true },
     enrolledDate: { type: Date, default: Date.now },
     progress: { type: Number, default: 0, min: 0, max: 100 },
-    status: { type: String, enum: ["On Track", "Needs Attention", "Completed"], default: "On Track" },
+    status: { type: String, enum: ["On Track", "Needs Attention", "Completed", "Pending Waiver", "Pending Payment"], default: "On Track" },
     completedLessons: [{ type: mongoose_1.Schema.Types.ObjectId, ref: "CourseLesson" }],
     lastAccessedLesson: { type: mongoose_1.Schema.Types.ObjectId, ref: "CourseLesson", default: null },
     rating: { type: Number, min: 1, max: 5 },
     ratingComment: { type: String, default: "" },
     ratingDate: { type: Date },
+    waiverRequest: {
+        requested: { type: Boolean, default: false },
+        reason: { type: String, default: "" },
+        status: { type: String, enum: ["Pending", "Approved", "Rejected"], default: "Pending" },
+        requestedAt: { type: Date },
+        reviewedAt: { type: Date },
+        reducedFee: { type: Number, default: 0 },
+        adminComments: { type: String, default: "" }
+    },
+    originalPrice: { type: Number },
+    finalPrice: { type: Number }
 }, { timestamps: true });
 enrollmentSchema.index({ courseId: 1, studentId: 1 }, { unique: true });
 exports.default = mongoose_1.default.model("Enrollment", enrollmentSchema);

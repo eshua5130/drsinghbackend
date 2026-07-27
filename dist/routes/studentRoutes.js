@@ -14,6 +14,7 @@ router.get("/courses", studentController_1.getStudentCourses);
 router.get("/courses/:id", studentController_1.getStudentCourseById);
 router.get("/courses/:id/content", studentController_1.getStudentCourseContent);
 router.post("/courses/:id/checkout", upload_1.upload.fields([{ name: "receipt", maxCount: 1 }]), studentController_1.checkoutCourse);
+router.post("/courses/:id/waiver", studentController_1.requestCourseWaiver);
 router.post("/courses/:id/rate", studentController_1.rateCourse);
 router.post("/courses/:id/complete-workshop", studentController_1.completeWorkshop);
 router.post("/courses/:id/lessons/:lessonId/complete", studentController_1.completeStudentLesson);

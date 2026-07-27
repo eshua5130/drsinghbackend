@@ -252,7 +252,7 @@ export const register = async (req: Request, res: Response): Promise<void> => {
       user: user._id,
       phone,
       registrationStep: 1,
-      registrationCompleted: resolvedPortal === "student",
+      registrationCompleted: false,
     });
 
     const token = generateToken({
@@ -314,10 +314,11 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     // Enforce portal match — prevents a student logging into the agency portal
     const resolvedPortal = portal === "learner" ? "jobseeker" : portal;
+    const displayPortal = portal === "student" ? "learner" : portal === "learner" ? "jobseeker" : portal;
     if (user.userType !== resolvedPortal) {
       res.status(403).json({
         success: false,
-        message: `This account does not have access to the ${portal} portal`,
+        message: `This account does not have access to the ${displayPortal} portal`,
       });
       return;
     }

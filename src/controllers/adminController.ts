@@ -651,11 +651,31 @@ export const getPayments = async (
         }
         let coursePrice = 1000;
         let originalPrice = coursePrice;
+        let isWaiverApproved = false;
+        let waiverReducedFee: number | null = null;
+
         if (p.type === "course" && p.courseId) {
           item = p.courseId.title;
           coursePrice = p.courseId.price ?? 0;
+          originalPrice = coursePrice;
           if (p.courseId.type === "Workshop") {
             typeOutput = "Workshop";
+          }
+          const uId = p.user?._id || p.user;
+          const cId = p.courseId?._id || p.courseId;
+          if (uId && cId) {
+            const Enrollment = require("../models/Enrollment").default;
+            const enrollment = await Enrollment.findOne({
+              courseId: cId,
+              studentId: uId,
+            }).lean();
+            if (enrollment?.waiverRequest?.status === "Approved") {
+              isWaiverApproved = true;
+              waiverReducedFee = enrollment.waiverRequest.reducedFee ?? 0;
+              if (enrollment.finalPrice !== undefined && enrollment.finalPrice !== null) {
+                coursePrice = Number(enrollment.finalPrice);
+              }
+            }
           }
         } else if (p.type === "internship" && p.internshipId) {
           item = p.internshipId.title;
@@ -668,8 +688,17 @@ export const getPayments = async (
               internshipId: iId,
               studentId: uId,
             }).lean();
-            if (application && application.finalFee !== undefined && application.finalFee !== null) {
-              coursePrice = Number(application.finalFee);
+            if (application) {
+              if (application.waiverRequest?.status === "Approved") {
+                isWaiverApproved = true;
+                waiverReducedFee = application.waiverRequest.reducedFee ?? 0;
+              }
+              if (application.finalFee !== undefined && application.finalFee !== null) {
+                coursePrice = Number(application.finalFee);
+              }
+              if (application.originalFee !== undefined && application.originalFee !== null) {
+                originalPrice = Number(application.originalFee);
+              }
             }
           }
         }
@@ -729,6 +758,8 @@ export const getPayments = async (
           amount: p.amount,
           coursePrice,
           originalPrice,
+          isWaiverApproved,
+          waiverReducedFee,
           paymentMethod: "UPI / Bank Transfer",
           date: formattedDate,
           status: statusStr,
@@ -865,8 +896,8 @@ export const getPayments = async (
             percentage:
               totalRevenue > 0
                 ? parseFloat(
-                    ((assessmentRevenue / totalRevenue) * 100).toFixed(1),
-                  )
+                  ((assessmentRevenue / totalRevenue) * 100).toFixed(1),
+                )
                 : 0,
             icon: "FileText",
             color: "bg-purple-500",
@@ -990,13 +1021,21 @@ export const updatePaymentStatus = async (
       });
       const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
 
+      const enrollment = await Enrollment.findOne({
+        courseId: payment.courseId,
+        studentId: payment.user,
+      });
+
       const course = await Course.findById(payment.courseId);
       const basePrice = course ? (course.price ?? 0) : 0;
       const GST_RATE = 0.18;
       const gstAmount = Math.round(basePrice * GST_RATE);
       const totalWithGst = basePrice + gstAmount;
+      const requiredPrice = (enrollment && enrollment.finalPrice !== undefined)
+        ? enrollment.finalPrice
+        : totalWithGst;
 
-      if (totalVerifiedPaid >= totalWithGst) {
+      if (totalVerifiedPaid >= requiredPrice) {
         // Upsert enrollment
         await Enrollment.findOneAndUpdate(
           { courseId: payment.courseId, studentId: payment.user },
@@ -1030,7 +1069,7 @@ export const updatePaymentStatus = async (
       (payment as any).internshipId
     ) {
       const InternshipApplication = require("../models/InternshipApplication").default;
-      
+
       const application = await InternshipApplication.findOne({
         internshipId: (payment as any).internshipId,
         studentId: payment.user,

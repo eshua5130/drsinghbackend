@@ -19,4 +19,5 @@ export declare const requestRetake: (req: AuthRequest, res: Response) => Promise
 export declare const getStudentCertificates: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getStudentDashboard: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const rateCourse: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const requestCourseWaiver: (req: AuthRequest, res: Response) => Promise<void>;
 //# sourceMappingURL=studentController.d.ts.map

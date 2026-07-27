@@ -13,6 +13,7 @@ export declare const updateLeadership: (req: Request, res: Response) => Promise<
 export declare const deleteLeadership: (req: Request, res: Response) => Promise<void>;
 export declare const getEnquiries: (req: Request, res: Response) => Promise<void>;
 export declare const getEnquiryById: (req: Request, res: Response) => Promise<void>;
+export declare const markEnquiryAsRead: (req: Request, res: Response) => Promise<void>;
 export declare const deleteEnquiry: (req: Request, res: Response) => Promise<void>;
 export declare const getBlogs: (req: Request, res: Response) => Promise<void>;
 export declare const createBlog: (req: Request, res: Response) => Promise<void>;

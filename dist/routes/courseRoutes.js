@@ -9,6 +9,9 @@ router.use(auth_1.protect, (0, auth_1.requireRole)("admin"));
 const guard = (0, auth_1.requirePermission)("Course Management");
 // stats
 router.get("/stats", guard, courseController_1.getCourseStats);
+// waivers
+router.get("/enrollments/waivers", auth_1.requireSuperAdmin, courseController_1.getCourseWaivers);
+router.patch("/enrollments/:enrollmentId/waiver", auth_1.requireSuperAdmin, courseController_1.decideCourseWaiver);
 // course CRUD
 router.get("/", guard, courseController_1.getCourses);
 router.post("/", guard, upload_1.upload.single("thumbnail"), courseController_1.createCourse);

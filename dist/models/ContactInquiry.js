@@ -40,6 +40,7 @@ const contactInquirySchema = new mongoose_1.Schema({
     phone: { type: String, default: "" },
     subject: { type: String, required: true, trim: true },
     message: { type: String, required: true },
+    isRead: { type: Boolean, default: false },
 }, { timestamps: true });
 exports.default = mongoose_1.default.model("ContactInquiry", contactInquirySchema);
 //# sourceMappingURL=ContactInquiry.js.map

@@ -22,6 +22,7 @@ router.delete("/leadership/:id", webManagementController_1.deleteLeadership);
 // Enquiry routes
 router.get("/enquiries", webManagementController_1.getEnquiries);
 router.get("/enquiries/:id", webManagementController_1.getEnquiryById);
+router.put("/enquiries/:id/read", webManagementController_1.markEnquiryAsRead);
 router.delete("/enquiries/:id", webManagementController_1.deleteEnquiry);
 // Blog routes
 router.get("/blogs", webManagementController_1.getBlogs);

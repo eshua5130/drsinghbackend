@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.deleteLesson = exports.updateLesson = exports.createLesson = exports.deleteModule = exports.updateModule = exports.createModule = exports.getCourseContent = exports.getEnrollments = exports.deleteCourse = exports.updateCourse = exports.createCourse = exports.getCourses = exports.getCourseStats = void 0;
+exports.decideCourseWaiver = exports.getCourseWaivers = exports.deleteLesson = exports.updateLesson = exports.createLesson = exports.deleteModule = exports.updateModule = exports.createModule = exports.getCourseContent = exports.getEnrollments = exports.deleteCourse = exports.updateCourse = exports.createCourse = exports.getCourses = exports.getCourseStats = void 0;
 const Course_1 = __importDefault(require("../../models/Course"));
 const CourseModule_1 = __importDefault(require("../../models/CourseModule"));
 const CourseLesson_1 = __importDefault(require("../../models/CourseLesson"));
@@ -390,4 +390,105 @@ const deleteLesson = async (req, res) => {
     }
 };
 exports.deleteLesson = deleteLesson;
+// ─── Course/Workshop Waivers (Admin) ──────────────────────────────────────────
+const getCourseWaivers = async (_req, res) => {
+    try {
+        const waivers = await Enrollment_1.default.find({ "waiverRequest.requested": true })
+            .populate({
+            path: "courseId",
+            match: { type: "Workshop" },
+            select: "title price type"
+        })
+            .populate("studentId", "name email phone")
+            .sort("-updatedAt")
+            .lean();
+        const filteredWaivers = waivers.filter((w) => w.courseId !== null && w.courseId !== undefined);
+        res.json({
+            success: true,
+            waivers: filteredWaivers.map((w) => ({
+                ...w,
+                _id: w._id.toString(),
+                student: w.studentId,
+                course: w.courseId,
+            })),
+        });
+    }
+    catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to fetch course waiver requests",
+        });
+    }
+};
+exports.getCourseWaivers = getCourseWaivers;
+const decideCourseWaiver = async (req, res) => {
+    try {
+        const { enrollmentId } = req.params;
+        const { action, reducedFee, adminComments } = req.body;
+        if (!action || (action !== "approve" && action !== "reject")) {
+            res.status(400).json({ success: false, message: "Invalid action. Must be approve or reject." });
+            return;
+        }
+        const enrollment = await Enrollment_1.default.findById(enrollmentId);
+        if (!enrollment) {
+            res.status(404).json({ success: false, message: "Enrollment record not found" });
+            return;
+        }
+        if (!enrollment.waiverRequest || !enrollment.waiverRequest.requested) {
+            res.status(400).json({ success: false, message: "No waiver has been requested for this enrollment" });
+            return;
+        }
+        const CourseModel = require("../../models/Course").default;
+        const course = await CourseModel.findById(enrollment.courseId);
+        if (action === "approve") {
+            const reduction = Number(reducedFee) || 0;
+            enrollment.waiverRequest.status = "Approved";
+            enrollment.waiverRequest.reducedFee = reduction;
+            enrollment.waiverRequest.reviewedAt = new Date();
+            enrollment.waiverRequest.adminComments = adminComments || "";
+            enrollment.finalPrice = reduction;
+            if (reduction === 0) {
+                enrollment.status = "On Track";
+                if (course) {
+                    course.enrolled = (course.enrolled || 0) + 1;
+                    await course.save();
+                }
+            }
+            else {
+                enrollment.status = "Pending Payment";
+            }
+        }
+        else {
+            enrollment.waiverRequest.status = "Rejected";
+            enrollment.waiverRequest.reviewedAt = new Date();
+            enrollment.waiverRequest.adminComments = adminComments || "";
+            enrollment.finalPrice = enrollment.originalPrice || (course ? (course.price * 1.18) : 0);
+            enrollment.status = "Pending Payment";
+        }
+        await enrollment.save();
+        // Log student activity
+        try {
+            const StudentActivity = require("../../models/StudentActivity").default;
+            await StudentActivity.create({
+                studentId: enrollment.studentId,
+                text: `Admin ${action === "approve" ? "approved" : "rejected"} fee waiver request for ${course ? course.title : "course"}.`,
+            });
+        }
+        catch (e) {
+            console.error("Failed to log activity:", e);
+        }
+        res.json({
+            success: true,
+            message: `Waiver request successfully ${action === "approve" ? "approved" : "rejected"}.`,
+            enrollment,
+        });
+    }
+    catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to process waiver decision",
+        });
+    }
+};
+exports.decideCourseWaiver = decideCourseWaiver;
 //# sourceMappingURL=courseController.js.map

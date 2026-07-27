@@ -3,7 +3,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.rateCourse = exports.getStudentDashboard = exports.getStudentCertificates = exports.requestRetake = exports.submitStudentAssignedTest = exports.getStudentAssignedTestQuestions = exports.getStudentAssignedTestById = exports.getStudentAssignedTests = exports.submitAssessment = exports.getLessonQuestions = exports.getStudentActivities = exports.accessStudentLesson = exports.completeWorkshop = exports.completeStudentLesson = exports.getStudentEnrollments = exports.getStudentCourseContent = exports.getStudentCourseById = exports.getStudentCourses = exports.checkoutCourse = void 0;
+exports.requestCourseWaiver = exports.rateCourse = exports.getStudentDashboard = exports.getStudentCertificates = exports.requestRetake = exports.submitStudentAssignedTest = exports.getStudentAssignedTestQuestions = exports.getStudentAssignedTestById = exports.getStudentAssignedTests = exports.submitAssessment = exports.getLessonQuestions = exports.getStudentActivities = exports.accessStudentLesson = exports.completeWorkshop = exports.completeStudentLesson = exports.getStudentEnrollments = exports.getStudentCourseContent = exports.getStudentCourseById = exports.getStudentCourses = exports.checkoutCourse = void 0;
 const Payment_1 = __importDefault(require("../models/Payment"));
 const Course_1 = __importDefault(require("../models/Course"));
 const CourseModule_1 = __importDefault(require("../models/CourseModule"));
@@ -28,13 +28,20 @@ const checkoutCourse = async (req, res) => {
             res.status(404).json({ success: false, message: "Course not found" });
             return;
         }
-        // Check if free course
-        if (Number(amount) === 0 || course.price === 0) {
-            const existingEnrollment = await Enrollment_1.default.findOne({
-                courseId: course._id,
-                studentId: req.user.id,
-            });
-            if (existingEnrollment) {
+        // Check if free course or waiver reduced fee is 0
+        const enrollment = await Enrollment_1.default.findOne({
+            courseId: course._id,
+            studentId: req.user.id,
+        });
+        const basePrice = course.price ?? 0;
+        const GST_RATE = 0.18;
+        const gstAmount = Math.round(basePrice * GST_RATE);
+        const totalWithGst = basePrice + gstAmount;
+        const requiredPrice = (enrollment && enrollment.finalPrice !== undefined)
+            ? enrollment.finalPrice
+            : totalWithGst;
+        if (Number(amount) === 0 || course.price === 0 || requiredPrice === 0) {
+            if (enrollment && enrollment.status !== "Pending Waiver" && enrollment.status !== "Pending Payment") {
                 res
                     .status(400)
                     .json({
@@ -43,12 +50,12 @@ const checkoutCourse = async (req, res) => {
                 });
                 return;
             }
-            await Enrollment_1.default.create({
+            await Enrollment_1.default.findOneAndUpdate({ courseId: course._id, studentId: req.user.id }, {
                 courseId: course._id,
                 studentId: req.user.id,
                 status: "On Track",
                 progress: 0,
-            });
+            }, { upsert: true, new: true });
             const StudentActivity = require("../models/StudentActivity").default;
             await StudentActivity.create({
                 studentId: req.user.id,
@@ -76,18 +83,14 @@ const checkoutCourse = async (req, res) => {
             type: "course",
         });
         const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
-        const basePrice = course.price ?? 0;
-        const GST_RATE = 0.18;
-        const gstAmount = Math.round(basePrice * GST_RATE);
-        const totalWithGst = basePrice + gstAmount;
-        if (totalVerifiedPaid >= totalWithGst) {
+        if (totalVerifiedPaid >= requiredPrice) {
             res.status(400).json({
                 success: false,
                 message: "You have already paid the full amount for this course.",
             });
             return;
         }
-        const remainingBalance = totalWithGst - totalVerifiedPaid;
+        const remainingBalance = requiredPrice - totalVerifiedPaid;
         if (Number(amount) > remainingBalance) {
             res.status(400).json({
                 success: false,
@@ -1300,4 +1303,83 @@ const rateCourse = async (req, res) => {
     }
 };
 exports.rateCourse = rateCourse;
+// ─── Request Course/Workshop Waiver ──────────────────────────────────────────
+const requestCourseWaiver = async (req, res) => {
+    try {
+        const { id } = req.params; // course/workshop ID
+        const { reason } = req.body;
+        if (req.user.role !== "student") {
+            res.status(403).json({ success: false, message: "Only students are allowed to request waivers." });
+            return;
+        }
+        if (!reason || !reason.trim()) {
+            res.status(400).json({ success: false, message: "Waiver reason is required" });
+            return;
+        }
+        const course = await Course_1.default.findById(id);
+        if (!course) {
+            res.status(404).json({ success: false, message: "Course/Workshop not found" });
+            return;
+        }
+        if (course.type !== "Workshop") {
+            res.status(400).json({ success: false, message: "Waiver requests are only allowed for workshops." });
+            return;
+        }
+        // Check if they are already enrolled
+        let enrollment = await Enrollment_1.default.findOne({
+            courseId: course._id,
+            studentId: req.user.id,
+        });
+        if (enrollment && enrollment.status !== "Pending Waiver" && enrollment.status !== "Pending Payment") {
+            res.status(400).json({
+                success: false,
+                message: "You are already enrolled in this course.",
+            });
+            return;
+        }
+        const basePrice = course.price ?? 0;
+        const GST_RATE = 0.18;
+        const gstAmount = Math.round(basePrice * GST_RATE);
+        const totalWithGst = basePrice + gstAmount;
+        if (!enrollment) {
+            enrollment = await Enrollment_1.default.create({
+                courseId: course._id,
+                studentId: req.user.id,
+                status: "Pending Waiver",
+                progress: 0,
+                originalPrice: totalWithGst,
+                finalPrice: totalWithGst,
+            });
+        }
+        else {
+            enrollment.status = "Pending Waiver";
+        }
+        enrollment.waiverRequest = {
+            requested: true,
+            reason: reason.trim(),
+            status: "Pending",
+            requestedAt: new Date(),
+            reducedFee: 0,
+            adminComments: "",
+        };
+        await enrollment.save();
+        res.json({
+            success: true,
+            message: "Waiver request submitted successfully.",
+            enrollment: {
+                ...enrollment.toObject(),
+                _id: enrollment._id.toString(),
+                courseId: enrollment.courseId.toString(),
+                studentId: enrollment.studentId.toString(),
+            },
+        });
+    }
+    catch (error) {
+        res.status(500).json({
+            success: false,
+            message: error.message || "Failed to request waiver",
+        });
+    }
+};
+exports.requestCourseWaiver = requestCourseWaiver;
 //# sourceMappingURL=studentController.js.map

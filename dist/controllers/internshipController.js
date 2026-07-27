@@ -739,6 +739,10 @@ const requestWaiver = async (req, res) => {
     try {
         const { appId } = req.params;
         const { reason } = req.body;
+        if (req.user.role !== "student") {
+            res.status(403).json({ success: false, message: "Only students are allowed to request waivers." });
+            return;
+        }
         if (!reason || !reason.trim()) {
             res
                 .status(400)

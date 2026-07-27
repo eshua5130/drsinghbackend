@@ -870,12 +870,19 @@ const updatePaymentStatus = async (req, res) => {
                 type: "course",
             });
             const totalVerifiedPaid = verifiedPayments.reduce((sum, p) => sum + p.amount, 0);
+            const enrollment = await Enrollment.findOne({
+                courseId: payment.courseId,
+                studentId: payment.user,
+            });
             const course = await Course.findById(payment.courseId);
             const basePrice = course ? (course.price ?? 0) : 0;
             const GST_RATE = 0.18;
             const gstAmount = Math.round(basePrice * GST_RATE);
             const totalWithGst = basePrice + gstAmount;
-            if (totalVerifiedPaid >= totalWithGst) {
+            const requiredPrice = (enrollment && enrollment.finalPrice !== undefined)
+                ? enrollment.finalPrice
+                : totalWithGst;
+            if (totalVerifiedPaid >= requiredPrice) {
                 // Upsert enrollment
                 await Enrollment.findOneAndUpdate({ courseId: payment.courseId, studentId: payment.user }, {
                     courseId: payment.courseId,

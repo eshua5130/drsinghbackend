@@ -10,6 +10,7 @@ const AgencyProfile_1 = __importDefault(require("../../models/AgencyProfile"));
 const JobseekerProfile_1 = __importDefault(require("../../models/JobseekerProfile"));
 const Notification_1 = __importDefault(require("../../models/Notification"));
 const Enrollment_1 = __importDefault(require("../../models/Enrollment"));
+const Payment_1 = __importDefault(require("../../models/Payment"));
 const types_1 = require("../../types");
 // Maps frontend label → backend role, falls back to raw value if already a valid role
 const resolveRole = (input) => {
@@ -376,6 +377,30 @@ const updateUser = async (req, res) => {
                 res.status(400).json({ success: false, message: "Invalid status" });
                 return;
             }
+            if (s === "active" && (user.userType === "jobseeker" || user.userType === "student")) {
+                const profile = await JobseekerProfile_1.default.findOne({ user: user._id });
+                if (!profile || !profile.registrationCompleted) {
+                    res.status(400).json({
+                        success: false,
+                        message: `Cannot approve ${user.userType}. The registration process must be completed first.`,
+                    });
+                    return;
+                }
+                const registrationPayments = await Payment_1.default.find({
+                    user: user._id,
+                    type: "registration",
+                    status: "verified"
+                });
+                const totalPaid = registrationPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+                const REQUIRED_FEE = 1180;
+                if (totalPaid < REQUIRED_FEE) {
+                    res.status(400).json({
+                        success: false,
+                        message: `Cannot approve ${user.userType}. User has only paid ₹${totalPaid} of ₹${REQUIRED_FEE}.`,
+                    });
+                    return;
+                }
+            }
             user.status = s;
         }
         // Update adminRole if user is an admin
@@ -484,6 +509,30 @@ const updateUserStatus = async (req, res) => {
         }
         const oldUser = await User_1.default.findById(id);
         const oldStatus = oldUser ? oldUser.status : null;
+        if (s === "active" && oldUser && (oldUser.userType === "jobseeker" || oldUser.userType === "student")) {
+            const profile = await JobseekerProfile_1.default.findOne({ user: id });
+            if (!profile || !profile.registrationCompleted) {
+                res.status(400).json({
+                    success: false,
+                    message: `Cannot approve ${oldUser.userType}. The registration process must be completed first.`,
+                });
+                return;
+            }
+            const registrationPayments = await Payment_1.default.find({
+                user: id,
+                type: "registration",
+                status: "verified"
+            });
+            const totalPaid = registrationPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+            const REQUIRED_FEE = 1180;
+            if (totalPaid < REQUIRED_FEE) {
+                res.status(400).json({
+                    success: false,
+                    message: `Cannot approve ${oldUser.userType}. User has only paid ₹${totalPaid} of ₹${REQUIRED_FEE}.`,
+                });
+                return;
+            }
+        }
         const user = await User_1.default.findByIdAndUpdate(id, { status: s }, { new: true }).select("-password");
         if (!user) {
             res.status(404).json({ success: false, message: "User not found" });

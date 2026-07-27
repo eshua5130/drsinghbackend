@@ -13,8 +13,10 @@ import {
   createLesson,
   updateLesson,
   deleteLesson,
+  getCourseWaivers,
+  decideCourseWaiver,
 } from "../controllers/course/courseController";
-import { protect, requireRole, requirePermission } from "../middleware/auth";
+import { protect, requireRole, requirePermission, requireSuperAdmin } from "../middleware/auth";
 import { upload } from "../middleware/upload";
 
 const router = Router();
@@ -25,6 +27,10 @@ const guard = requirePermission("Course Management");
 
 // stats
 router.get("/stats", guard, getCourseStats);
+
+// waivers
+router.get("/enrollments/waivers", requireSuperAdmin, getCourseWaivers);
+router.patch("/enrollments/:enrollmentId/waiver", requireSuperAdmin, decideCourseWaiver);
 
 // course CRUD
 router.get("/",    guard, getCourses);

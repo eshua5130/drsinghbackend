@@ -1,5 +1,5 @@
 import mongoose, { Document } from "mongoose";
-export type EnrollmentStatus = "On Track" | "Needs Attention" | "Completed";
+export type EnrollmentStatus = "On Track" | "Needs Attention" | "Completed" | "Pending Waiver" | "Pending Payment";
 export interface IEnrollment extends Document {
     courseId: mongoose.Types.ObjectId;
     studentId: mongoose.Types.ObjectId;
@@ -11,6 +11,17 @@ export interface IEnrollment extends Document {
     rating?: number;
     ratingComment?: string;
     ratingDate?: Date;
+    waiverRequest?: {
+        requested: boolean;
+        reason: string;
+        status: "Pending" | "Approved" | "Rejected";
+        requestedAt?: Date;
+        reviewedAt?: Date;
+        reducedFee: number;
+        adminComments?: string;
+    };
+    originalPrice?: number;
+    finalPrice?: number;
     createdAt: Date;
     updatedAt: Date;
 }

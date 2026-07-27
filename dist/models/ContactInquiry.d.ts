@@ -5,6 +5,7 @@ export interface IContactInquiry extends Document {
     phone?: string;
     subject: string;
     message: string;
+    isRead: boolean;
     createdAt: Date;
     updatedAt: Date;
 }

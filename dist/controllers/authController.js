@@ -206,7 +206,7 @@ const register = async (req, res) => {
             user: user._id,
             phone,
             registrationStep: 1,
-            registrationCompleted: resolvedPortal === "student",
+            registrationCompleted: false,
         });
         const token = (0, generateToken_1.default)({
             id: user._id.toString(),
