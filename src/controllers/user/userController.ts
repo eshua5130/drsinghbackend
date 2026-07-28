@@ -39,16 +39,6 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
     const filter: Record<string, any> = {};
     if (userType) {
       filter.userType = resolveRole(userType) ?? userType;
-      if (filter.userType === "admin") {
-        const superAdminRole = await Role.findOne({ name: "Super Admin" }).select("_id").lean();
-        const excludeRoles = ["superAdmin"];
-        if (superAdminRole) {
-          excludeRoles.push(superAdminRole._id.toString());
-        }
-        filter.adminRole = { $nin: excludeRoles };
-      }
-    } else {
-      filter.userType = { $ne: "admin" };
     }
     if (status) filter.status = status.toLowerCase();
     if (search) {
@@ -121,12 +111,26 @@ export const getUsers = async (req: Request, res: Response): Promise<void> => {
       }
     }
 
+    const mappedUsers = users.map((u) => {
+      const doc: any = u.toObject();
+      let roleName = doc.adminRole;
+      if (doc.adminRole === "superAdmin") {
+        roleName = "Super Admin";
+      } else if (doc.adminRole && typeof doc.adminRole === "object" && doc.adminRole.name) {
+        roleName = doc.adminRole.name;
+      }
+      return {
+        ...doc,
+        adminRole: roleName,
+      };
+    });
+
     res.status(200).json({
       success: true,
       total,
       page: parseInt(page),
       pages: Math.ceil(total / parseInt(limit)),
-      users,
+      users: mappedUsers,
     });
   } catch (error) {
     console.error("getUsers error:", error);
@@ -233,22 +237,6 @@ export const createUser = async (
       const isSuperAdminRole = adminRole === "superAdmin" || (superAdminRole && adminRole === superAdminRole._id.toString());
 
       if (isSuperAdminRole) {
-        // Check if a Super Admin already exists
-        const superAdminQuery: any[] = [{ adminRole: "superAdmin" }];
-        if (superAdminRole) {
-          superAdminQuery.push({ adminRole: superAdminRole._id.toString() });
-        }
-        const existingSuperAdmin = await User.findOne({
-          userType: "admin",
-          $or: superAdminQuery,
-        });
-        if (existingSuperAdmin) {
-          res.status(400).json({
-            success: false,
-            message: "A Super Admin already exists in the system. Only one Super Admin is allowed.",
-          });
-          return;
-        }
         resolvedAdminRole = superAdminRole ? superAdminRole._id.toString() : "superAdmin";
       } else {
         const role = await Role.findById(adminRole);
@@ -346,15 +334,21 @@ export const updateUser = async (
       const reqUser = authReq.user;
       
       let isSuperAdmin = false;
-      if (reqUser?.role === "superAdmin" || reqUser?.adminRoleId === "superAdmin") {
-        isSuperAdmin = true;
-      } else if (reqUser?.adminRoleId) {
-        const roleObj = await Role.findById(reqUser.adminRoleId).select("name permissions").lean();
-        if (roleObj && (roleObj.name === "Super Admin" || (roleObj.permissions && roleObj.permissions.includes("all")))) {
-          isSuperAdmin = true;
+      const reqUserId = reqUser?.id || reqUser?._id;
+      if (reqUserId) {
+        const currentUser = await User.findById(reqUserId).populate("adminRole").lean();
+        if (currentUser) {
+          const roleObj: any = currentUser.adminRole;
+          if (
+            currentUser.adminRole === "superAdmin" ||
+            roleObj?.name === "Super Admin" ||
+            roleObj?.name === "superAdmin"
+          ) {
+            isSuperAdmin = true;
+          }
         }
       }
-      
+
       if (!isSuperAdmin) {
         res.status(403).json({ success: false, message: "Only Super Admins can change user roles." });
         return;
@@ -466,23 +460,6 @@ export const updateUser = async (
         const isSuperAdminRole = adminRole === "superAdmin" || (superAdminRole && adminRole === superAdminRole._id.toString());
 
         if (isSuperAdminRole) {
-          // Check if a Super Admin already exists other than the current user being updated
-          const superAdminQuery: any[] = [{ adminRole: "superAdmin" }];
-          if (superAdminRole) {
-            superAdminQuery.push({ adminRole: superAdminRole._id.toString() });
-          }
-          const existingSuperAdmin = await User.findOne({
-            _id: { $ne: id },
-            userType: "admin",
-            $or: superAdminQuery,
-          });
-          if (existingSuperAdmin) {
-            res.status(400).json({
-              success: false,
-              message: "A Super Admin already exists in the system. Only one Super Admin is allowed.",
-            });
-            return;
-          }
           (user as any).adminRole = superAdminRole ? superAdminRole._id.toString() : "superAdmin";
         } else {
           const role = await Role.findById(adminRole);
