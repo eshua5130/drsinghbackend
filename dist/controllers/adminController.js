@@ -565,11 +565,30 @@ const getPayments = async (req, res) => {
             }
             let coursePrice = 1000;
             let originalPrice = coursePrice;
+            let isWaiverApproved = false;
+            let waiverReducedFee = null;
             if (p.type === "course" && p.courseId) {
                 item = p.courseId.title;
                 coursePrice = p.courseId.price ?? 0;
+                originalPrice = coursePrice;
                 if (p.courseId.type === "Workshop") {
                     typeOutput = "Workshop";
+                }
+                const uId = p.user?._id || p.user;
+                const cId = p.courseId?._id || p.courseId;
+                if (uId && cId) {
+                    const Enrollment = require("../models/Enrollment").default;
+                    const enrollment = await Enrollment.findOne({
+                        courseId: cId,
+                        studentId: uId,
+                    }).lean();
+                    if (enrollment?.waiverRequest?.status === "Approved") {
+                        isWaiverApproved = true;
+                        waiverReducedFee = enrollment.waiverRequest.reducedFee ?? 0;
+                        if (enrollment.finalPrice !== undefined && enrollment.finalPrice !== null) {
+                            coursePrice = Number(enrollment.finalPrice);
+                        }
+                    }
                 }
             }
             else if (p.type === "internship" && p.internshipId) {
@@ -583,8 +602,17 @@ const getPayments = async (req, res) => {
                         internshipId: iId,
                         studentId: uId,
                     }).lean();
-                    if (application && application.finalFee !== undefined && application.finalFee !== null) {
-                        coursePrice = Number(application.finalFee);
+                    if (application) {
+                        if (application.waiverRequest?.status === "Approved") {
+                            isWaiverApproved = true;
+                            waiverReducedFee = application.waiverRequest.reducedFee ?? 0;
+                        }
+                        if (application.finalFee !== undefined && application.finalFee !== null) {
+                            coursePrice = Number(application.finalFee);
+                        }
+                        if (application.originalFee !== undefined && application.originalFee !== null) {
+                            originalPrice = Number(application.originalFee);
+                        }
                     }
                 }
             }
@@ -643,6 +671,8 @@ const getPayments = async (req, res) => {
                 amount: p.amount,
                 coursePrice,
                 originalPrice,
+                isWaiverApproved,
+                waiverReducedFee,
                 paymentMethod: "UPI / Bank Transfer",
                 date: formattedDate,
                 status: statusStr,

@@ -1308,8 +1308,10 @@ const requestCourseWaiver = async (req, res) => {
     try {
         const { id } = req.params; // course/workshop ID
         const { reason } = req.body;
-        if (req.user.role !== "student") {
-            res.status(403).json({ success: false, message: "Only students are allowed to request waivers." });
+        const User = require("../models/User").default;
+        const currentUser = await User.findById(req.user.id);
+        if (!currentUser || (currentUser.userType !== "student" && req.user.role !== "student")) {
+            res.status(403).json({ success: false, message: "Only students are allowed to request workshop waivers." });
             return;
         }
         if (!reason || !reason.trim()) {
