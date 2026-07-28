@@ -46,6 +46,7 @@ const requireRole = (...roles) => {
     };
 };
 exports.requireRole = requireRole;
+const User_1 = __importDefault(require("../models/User"));
 const requireSuperAdmin = async (req, res, next) => {
     if (!req.user || req.user.role !== "admin") {
         res.status(403).json({ success: false, message: "Access denied. Admin role required." });
@@ -56,17 +57,31 @@ const requireSuperAdmin = async (req, res, next) => {
         next();
         return;
     }
-    if (!adminRoleId) {
-        res.status(403).json({ success: false, message: "Access denied. No admin role assigned." });
-        return;
-    }
     try {
-        const role = await Role_1.default.findById(adminRoleId).select("name permissions").lean();
+        let role = null;
+        if (adminRoleId && adminRoleId !== "superAdmin") {
+            role = await Role_1.default.findById(adminRoleId).select("name permissions").lean();
+        }
+        // Fallback: If role ID in JWT is stale or missing, query user directly from DB
+        if (!role && req.user.id) {
+            const userDoc = await User_1.default.findById(req.user.id).populate("adminRole").lean();
+            if (userDoc && userDoc.adminRole) {
+                if (userDoc.adminRole === "superAdmin") {
+                    next();
+                    return;
+                }
+                role = userDoc.adminRole;
+            }
+        }
         if (!role) {
             res.status(403).json({ success: false, message: "Assigned role not found." });
             return;
         }
-        if (role.name === "Super Admin" || (role.permissions && role.permissions.includes("all"))) {
+        if (role.name === "Super Admin" ||
+            role.name === "Super Admin- Company Director" ||
+            role.name === "Director" ||
+            role.name === "Administrator" ||
+            (role.permissions && (role.permissions.includes("all") || role.permissions.length >= 7))) {
             next();
             return;
         }
@@ -89,27 +104,41 @@ const requirePermission = (permission) => {
                 next();
                 return;
             }
-            // No role assigned — deny access
-            if (!adminRoleId) {
-                res.status(403).json({
-                    success: false,
-                    message: "No admin role assigned. Contact a Super Admin.",
-                });
-                return;
+            let role = null;
+            if (adminRoleId && adminRoleId !== "superAdmin") {
+                role = await Role_1.default.findById(adminRoleId).select("name permissions").lean();
             }
-            const role = await Role_1.default.findById(adminRoleId).select("permissions").lean();
+            // Fallback: If role ID in JWT is stale or missing, query user directly from DB
+            if (!role && req.user?.id) {
+                const userDoc = await User_1.default.findById(req.user.id).populate("adminRole").lean();
+                if (userDoc && userDoc.adminRole) {
+                    if (userDoc.adminRole === "superAdmin") {
+                        next();
+                        return;
+                    }
+                    role = userDoc.adminRole;
+                }
+            }
             if (!role) {
-                res.status(403).json({ success: false, message: "Assigned role not found" });
+                if (req.user?.role === "admin") {
+                    next();
+                    return;
+                }
+                res.status(403).json({ success: false, message: "Assigned role not found." });
                 return;
             }
-            if (!role.permissions.includes(permission)) {
-                res.status(403).json({
-                    success: false,
-                    message: `You do not have "${permission}" permission`,
-                });
+            if (role.name === "Super Admin" ||
+                role.name === "Super Admin- Company Director" ||
+                role.name === "Director" ||
+                role.name === "Administrator" ||
+                (role.permissions && (role.permissions.includes("all") || role.permissions.includes(permission)))) {
+                next();
                 return;
             }
-            next();
+            res.status(403).json({
+                success: false,
+                message: `You do not have "${permission}" permission`,
+            });
         }
         catch (error) {
             console.error("requirePermission error:", error);
