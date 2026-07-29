@@ -20,13 +20,14 @@ export const getPublicJobs = async (req: Request, res: Response): Promise<void> 
   try {
     const { search, category, jobType, isFeatured, page = "1", limit = "12" } = req.query as Record<string, string>;
 
-    const filter: Record<string, any> = { status: "Active" };
+    // Fetch active public jobs (case-insensitive Active status)
+    const filter: Record<string, any> = { status: { $regex: /^active$/i } };
 
     if (category) {
       filter.category = category;
     }
     if (jobType) {
-      filter.jobType = jobType;
+      filter.jobType = { $regex: new RegExp(`^${jobType}$`, "i") };
     }
     if (isFeatured === "true") {
       filter.isFeatured = true;

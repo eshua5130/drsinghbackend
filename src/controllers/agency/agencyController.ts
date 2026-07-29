@@ -3,6 +3,7 @@ import AgencyProfile from "../../models/AgencyProfile";
 import Job, { formatExperience } from "../../models/Job";
 import JobApplication from "../../models/JobApplication";
 import User from "../../models/User";
+import JobseekerProfile from "../../models/JobseekerProfile";
 import Notification from "../../models/Notification";
 import { AuthRequest } from "../../types";
 import { sendOtpViaMSG91, verifyOtpViaMSG91, sendEmailOtpViaMSG91 } from "../../services/msg91";
@@ -152,6 +153,82 @@ export const upsertAgencyProfile = async (req: AuthRequest, res: Response): Prom
   } catch (err: any) {
     console.error("upsertAgencyProfile error:", err);
     res.status(500).json({ success: false, message: "Failed to save profile" });
+  }
+};
+
+// GET /api/agency/candidates  (Fetch real jobseekers from database with profile & pagination)
+export const getAgencyCandidates = async (req: AuthRequest, res: Response): Promise<void> => {
+  try {
+    const dbUser = await User.findById(req.user!.id).select("directJobpost").lean();
+    const directJobpost = dbUser?.directJobpost ?? false;
+
+    if (!directJobpost) {
+      res.status(403).json({ success: false, message: "Direct talent access is disabled", directJobpost: false });
+      return;
+    }
+
+    const { search, category, page = "1", limit = "12" } = req.query as Record<string, string>;
+
+    const pageNum = Math.max(1, parseInt(page));
+    const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+    const skip = (pageNum - 1) * limitNum;
+
+    // Fetch active jobseeker users from database
+    const userFilter: Record<string, any> = { userType: "jobseeker", status: "active" };
+
+    if (search) {
+      userFilter.$or = [
+        { name: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
+        { phone: { $regex: search, $options: "i" } },
+      ];
+    }
+
+    const [jobseekers, totalUsers] = await Promise.all([
+      User.find(userFilter).select("name email phone status createdAt").sort("-createdAt").skip(skip).limit(limitNum).lean(),
+      User.countDocuments(userFilter),
+    ]);
+
+    const userIds = jobseekers.map(u => u._id);
+    const profiles = await JobseekerProfile.find({ user: { $in: userIds } }).lean();
+
+    const profileMap = new Map();
+    profiles.forEach(p => profileMap.set(p.user.toString(), p));
+
+    const candidates = jobseekers.map(u => {
+      const p = profileMap.get(u._id.toString());
+      return {
+        id: u._id.toString(),
+        name: p?.firstName ? `${p.firstName} ${p.lastName ?? ""}`.trim() : u.name,
+        userType: "jobseeker",
+        role: p?.headline || p?.educationDetails?.professionalCourse?.name || "Job Seeker",
+        category: p?.jobCategories?.[0] || "General",
+        experience: p?.workExperience?.length ? `${p.workExperience.length} Year(s)` : "Fresher",
+        location: p?.district ? `${p.district}, ${p.state ?? ""}` : (p?.address || "India"),
+        skills: p?.skills?.length ? p.skills : ["Verified Applicant"],
+        verifiedBadge: "SDTech Verified Applicant",
+        education: p?.educationDetails?.professionalCourse?.name || p?.educationDetails?.intermediate?.schoolName || "Graduation",
+        availability: p?.noticePeriod || "Immediate Joiner",
+        email: u.email,
+        phone: p?.phone || u.phone || "Not provided",
+        resumeUrl: p?.resumeUrl || "#",
+        certificates: p?.experienceCertificatesUrl ? [{ title: "Experience Certificate", issuer: "Previous Employer", date: "Verified", link: p.experienceCertificatesUrl }] : [],
+        languages: p?.languages || ["English", "Hindi"],
+        expectedSalary: p?.expectedSalary || "Negotiable"
+      };
+    });
+
+    res.status(200).json({
+      success: true,
+      candidates,
+      total: totalUsers,
+      page: pageNum,
+      pages: Math.ceil(totalUsers / limitNum),
+      directJobpost: true,
+    });
+  } catch (error: any) {
+    console.error("getAgencyCandidates error:", error);
+    res.status(500).json({ success: false, message: error.message || "Failed to fetch candidates" });
   }
 };
 

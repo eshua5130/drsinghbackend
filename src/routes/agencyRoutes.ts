@@ -14,6 +14,7 @@ import {
   verifyAgencyMobileOtp,
   sendAgencyEmailOtp,
   verifyAgencyEmailOtp,
+  getAgencyCandidates,
 } from "../controllers/agency/agencyController";
 import { protect, requireRole } from "../middleware/auth";
 
@@ -21,6 +22,7 @@ const router = Router();
 
 router.use(protect, requireRole("agency"));
 
+router.get("/candidates", getAgencyCandidates);
 router.get("/profile", getAgencyProfile);
 router.post("/profile", upsertAgencyProfile);
 router.put("/profile", upsertAgencyProfile);

@@ -54,7 +54,7 @@ const UserSchema = new Schema<IUser>(
     status: {
       type: String,
       enum: ["active", "pending", "suspended"],
-      default: "active",
+      default: "pending",
     },
     username: {
       type: String,
