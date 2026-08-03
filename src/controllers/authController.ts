@@ -308,7 +308,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const user = await User.findOne({ email }).select("+password");
     if (!user) {
-      res.status(401).json({ success: false, message: "Invalid credentials" });
+      res.status(404).json({ success: false, message: "Account not found with this email address" });
       return;
     }
 
@@ -345,7 +345,7 @@ export const login = async (req: Request, res: Response): Promise<void> => {
 
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
-      res.status(401).json({ success: false, message: "Invalid credentials" });
+      res.status(401).json({ success: false, message: "Incorrect password" });
       return;
     }
 
