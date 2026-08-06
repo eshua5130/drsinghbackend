@@ -52,38 +52,17 @@ const requireSuperAdmin = async (req, res, next) => {
         res.status(403).json({ success: false, message: "Access denied. Admin role required." });
         return;
     }
-    const adminRoleId = req.user.adminRoleId;
-    if (adminRoleId === "superAdmin") {
-        next();
-        return;
-    }
     try {
-        let role = null;
-        if (adminRoleId && adminRoleId !== "superAdmin") {
-            role = await Role_1.default.findById(adminRoleId).select("name permissions").lean();
-        }
-        // Fallback: If role ID in JWT is stale or missing, query user directly from DB
-        if (!role && req.user.id) {
-            const userDoc = await User_1.default.findById(req.user.id).populate("adminRole").lean();
-            if (userDoc && userDoc.adminRole) {
-                if (userDoc.adminRole === "superAdmin") {
-                    next();
-                    return;
-                }
-                role = userDoc.adminRole;
+        const userId = req.user.id || req.user._id;
+        const userDoc = await User_1.default.findById(userId).populate("adminRole").lean();
+        if (userDoc) {
+            const roleObj = userDoc.adminRole;
+            if (userDoc.adminRole === "superAdmin" ||
+                roleObj?.name === "Super Admin" ||
+                roleObj?.name === "superAdmin") {
+                next();
+                return;
             }
-        }
-        if (!role) {
-            res.status(403).json({ success: false, message: "Assigned role not found." });
-            return;
-        }
-        if (role.name === "Super Admin" ||
-            role.name === "Super Admin- Company Director" ||
-            role.name === "Director" ||
-            role.name === "Administrator" ||
-            (role.permissions && (role.permissions.includes("all") || role.permissions.length >= 7))) {
-            next();
-            return;
         }
         res.status(403).json({ success: false, message: "Access denied. Super Admin role required." });
     }

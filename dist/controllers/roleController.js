@@ -41,20 +41,7 @@ const Role_1 = __importDefault(require("../models/Role"));
 // GET /api/admin/roles
 const getRoles = async (_req, res) => {
     try {
-        const roles = await Role_1.default.find();
-        // Sort Super Admin, Director, Administrator to top
-        const order = ["Super Admin", "Director", "Administrator"];
-        roles.sort((a, b) => {
-            const idxA = order.indexOf(a.name);
-            const idxB = order.indexOf(b.name);
-            if (idxA !== -1 && idxB !== -1)
-                return idxA - idxB;
-            if (idxA !== -1)
-                return -1;
-            if (idxB !== -1)
-                return 1;
-            return a.name.localeCompare(b.name);
-        });
+        const roles = await Role_1.default.find().sort({ createdAt: -1 });
         // Attach usersAssigned count for each role
         const User = (await Promise.resolve().then(() => __importStar(require("../models/User")))).default;
         const rolesWithCount = await Promise.all(roles.map(async (role) => {

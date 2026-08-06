@@ -35,17 +35,6 @@ const getUsers = async (req, res) => {
         const filter = {};
         if (userType) {
             filter.userType = resolveRole(userType) ?? userType;
-            if (filter.userType === "admin") {
-                const superAdminRole = await Role_1.default.findOne({ name: "Super Admin" }).select("_id").lean();
-                const excludeRoles = ["superAdmin"];
-                if (superAdminRole) {
-                    excludeRoles.push(superAdminRole._id.toString());
-                }
-                filter.adminRole = { $nin: excludeRoles };
-            }
-        }
-        else {
-            filter.userType = { $ne: "admin" };
         }
         if (status)
             filter.status = status.toLowerCase();
@@ -120,12 +109,26 @@ const getUsers = async (req, res) => {
                 console.error(`Failed to sync phone for user ${user._id}:`, err);
             }
         }
+        const mappedUsers = users.map((u) => {
+            const doc = u.toObject();
+            let roleName = doc.adminRole;
+            if (doc.adminRole === "superAdmin") {
+                roleName = "Super Admin";
+            }
+            else if (doc.adminRole && typeof doc.adminRole === "object" && doc.adminRole.name) {
+                roleName = doc.adminRole.name;
+            }
+            return {
+                ...doc,
+                adminRole: roleName,
+            };
+        });
         res.status(200).json({
             success: true,
             total,
             page: parseInt(page),
             pages: Math.ceil(total / parseInt(limit)),
-            users,
+            users: mappedUsers,
         });
     }
     catch (error) {
@@ -198,22 +201,6 @@ const createUser = async (req, res) => {
             const superAdminRole = await Role_1.default.findOne({ name: "Super Admin" });
             const isSuperAdminRole = adminRole === "superAdmin" || (superAdminRole && adminRole === superAdminRole._id.toString());
             if (isSuperAdminRole) {
-                // Check if a Super Admin already exists
-                const superAdminQuery = [{ adminRole: "superAdmin" }];
-                if (superAdminRole) {
-                    superAdminQuery.push({ adminRole: superAdminRole._id.toString() });
-                }
-                const existingSuperAdmin = await User_1.default.findOne({
-                    userType: "admin",
-                    $or: superAdminQuery,
-                });
-                if (existingSuperAdmin) {
-                    res.status(400).json({
-                        success: false,
-                        message: "A Super Admin already exists in the system. Only one Super Admin is allowed.",
-                    });
-                    return;
-                }
                 resolvedAdminRole = superAdminRole ? superAdminRole._id.toString() : "superAdmin";
             }
             else {
@@ -294,13 +281,16 @@ const updateUser = async (req, res) => {
             const authReq = req;
             const reqUser = authReq.user;
             let isSuperAdmin = false;
-            if (reqUser?.role === "superAdmin" || reqUser?.adminRoleId === "superAdmin") {
-                isSuperAdmin = true;
-            }
-            else if (reqUser?.adminRoleId) {
-                const roleObj = await Role_1.default.findById(reqUser.adminRoleId).select("name permissions").lean();
-                if (roleObj && (roleObj.name === "Super Admin" || (roleObj.permissions && roleObj.permissions.includes("all")))) {
-                    isSuperAdmin = true;
+            const reqUserId = reqUser?.id || reqUser?._id;
+            if (reqUserId) {
+                const currentUser = await User_1.default.findById(reqUserId).populate("adminRole").lean();
+                if (currentUser) {
+                    const roleObj = currentUser.adminRole;
+                    if (currentUser.adminRole === "superAdmin" ||
+                        roleObj?.name === "Super Admin" ||
+                        roleObj?.name === "superAdmin") {
+                        isSuperAdmin = true;
+                    }
                 }
             }
             if (!isSuperAdmin) {
@@ -412,23 +402,6 @@ const updateUser = async (req, res) => {
                 const superAdminRole = await Role_1.default.findOne({ name: "Super Admin" });
                 const isSuperAdminRole = adminRole === "superAdmin" || (superAdminRole && adminRole === superAdminRole._id.toString());
                 if (isSuperAdminRole) {
-                    // Check if a Super Admin already exists other than the current user being updated
-                    const superAdminQuery = [{ adminRole: "superAdmin" }];
-                    if (superAdminRole) {
-                        superAdminQuery.push({ adminRole: superAdminRole._id.toString() });
-                    }
-                    const existingSuperAdmin = await User_1.default.findOne({
-                        _id: { $ne: id },
-                        userType: "admin",
-                        $or: superAdminQuery,
-                    });
-                    if (existingSuperAdmin) {
-                        res.status(400).json({
-                            success: false,
-                            message: "A Super Admin already exists in the system. Only one Super Admin is allowed.",
-                        });
-                        return;
-                    }
                     user.adminRole = superAdminRole ? superAdminRole._id.toString() : "superAdmin";
                 }
                 else {
@@ -441,7 +414,7 @@ const updateUser = async (req, res) => {
                 }
             }
         }
-        if (directJobpost !== undefined && user.userType === "agency") {
+        if (directJobpost !== undefined) {
             user.directJobpost = !!directJobpost;
         }
         await user.save();

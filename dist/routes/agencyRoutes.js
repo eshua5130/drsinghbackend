@@ -5,6 +5,7 @@ const agencyController_1 = require("../controllers/agency/agencyController");
 const auth_1 = require("../middleware/auth");
 const router = (0, express_1.Router)();
 router.use(auth_1.protect, (0, auth_1.requireRole)("agency"));
+router.get("/candidates", agencyController_1.getAgencyCandidates);
 router.get("/profile", agencyController_1.getAgencyProfile);
 router.post("/profile", agencyController_1.upsertAgencyProfile);
 router.put("/profile", agencyController_1.upsertAgencyProfile);

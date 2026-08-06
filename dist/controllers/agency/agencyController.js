@@ -36,11 +36,12 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.verifyAgencyEmailOtp = exports.sendAgencyEmailOtp = exports.verifyAgencyMobileOtp = exports.sendAgencyMobileOtp = exports.updateAgencyApplicationStatus = exports.getAgencyJobApplications = exports.deleteAgencyJob = exports.updateAgencyJob = exports.createAgencyJob = exports.getAgencyJobById = exports.getAgencyJobs = exports.getAgencyStats = exports.upsertAgencyProfile = exports.getAgencyProfile = void 0;
+exports.verifyAgencyEmailOtp = exports.sendAgencyEmailOtp = exports.verifyAgencyMobileOtp = exports.sendAgencyMobileOtp = exports.updateAgencyApplicationStatus = exports.getAgencyJobApplications = exports.deleteAgencyJob = exports.updateAgencyJob = exports.createAgencyJob = exports.getAgencyJobById = exports.getAgencyJobs = exports.getAgencyStats = exports.getAgencyCandidates = exports.upsertAgencyProfile = exports.getAgencyProfile = void 0;
 const AgencyProfile_1 = __importDefault(require("../../models/AgencyProfile"));
 const Job_1 = __importStar(require("../../models/Job"));
 const JobApplication_1 = __importDefault(require("../../models/JobApplication"));
 const User_1 = __importDefault(require("../../models/User"));
+const JobseekerProfile_1 = __importDefault(require("../../models/JobseekerProfile"));
 const Notification_1 = __importDefault(require("../../models/Notification"));
 const msg91_1 = require("../../services/msg91");
 // GET /api/agency/profile
@@ -173,6 +174,101 @@ const upsertAgencyProfile = async (req, res) => {
     }
 };
 exports.upsertAgencyProfile = upsertAgencyProfile;
+// GET /api/agency/candidates  (Fetch real jobseekers from database with profile & pagination)
+const getAgencyCandidates = async (req, res) => {
+    try {
+        const dbUser = await User_1.default.findById(req.user.id).select("directJobpost").lean();
+        const directJobpost = dbUser?.directJobpost ?? false;
+        if (!directJobpost) {
+            res.status(403).json({ success: false, message: "Direct talent access is disabled", directJobpost: false });
+            return;
+        }
+        const { search, category, page = "1", limit = "12" } = req.query;
+        const pageNum = Math.max(1, parseInt(page));
+        const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
+        const skip = (pageNum - 1) * limitNum;
+        let matchingUserIds = null;
+        if (search || category) {
+            const profileFilter = {};
+            const profileOrConditions = [];
+            if (search) {
+                profileOrConditions.push({ skills: { $regex: search, $options: "i" } }, { jobCategories: { $regex: search, $options: "i" } }, { headline: { $regex: search, $options: "i" } }, { firstName: { $regex: search, $options: "i" } }, { lastName: { $regex: search, $options: "i" } }, { district: { $regex: search, $options: "i" } }, { state: { $regex: search, $options: "i" } }, { "educationDetails.professionalCourse.name": { $regex: search, $options: "i" } }, { "educationDetails.diploma.name": { $regex: search, $options: "i" } });
+            }
+            if (category && category !== "All") {
+                profileFilter.jobCategories = { $regex: category, $options: "i" };
+            }
+            if (profileOrConditions.length > 0) {
+                profileFilter.$or = profileOrConditions;
+            }
+            // Find profiles matching skill/category/headline/name
+            const matchedProfiles = await JobseekerProfile_1.default.find(profileFilter).select("user").lean();
+            const profileUserIds = matchedProfiles.map((p) => p.user);
+            // Also search User model for name/email/phone match if search string provided
+            let directUserIds = [];
+            if (search) {
+                const directUsers = await User_1.default.find({
+                    userType: "jobseeker",
+                    status: "active",
+                    $or: [
+                        { name: { $regex: search, $options: "i" } },
+                        { email: { $regex: search, $options: "i" } },
+                        { phone: { $regex: search, $options: "i" } },
+                    ],
+                }).select("_id").lean();
+                directUserIds = directUsers.map((u) => u._id);
+            }
+            // Combine user IDs from profile search and user model search
+            matchingUserIds = Array.from(new Set([...profileUserIds.map(String), ...directUserIds.map(String)]));
+        }
+        const userFilter = { userType: "jobseeker", status: "active" };
+        if (matchingUserIds !== null) {
+            userFilter._id = { $in: matchingUserIds };
+        }
+        const [jobseekers, totalUsers] = await Promise.all([
+            User_1.default.find(userFilter).select("name email phone status createdAt").sort("-createdAt").skip(skip).limit(limitNum).lean(),
+            User_1.default.countDocuments(userFilter),
+        ]);
+        const userIds = jobseekers.map(u => u._id);
+        const profiles = await JobseekerProfile_1.default.find({ user: { $in: userIds } }).lean();
+        const profileMap = new Map();
+        profiles.forEach(p => profileMap.set(p.user.toString(), p));
+        const candidates = jobseekers.map(u => {
+            const p = profileMap.get(u._id.toString());
+            return {
+                id: u._id.toString(),
+                name: p?.firstName ? `${p.firstName} ${p.lastName ?? ""}`.trim() : u.name,
+                userType: "jobseeker",
+                role: p?.headline || p?.educationDetails?.professionalCourse?.name || "Job Seeker",
+                category: p?.jobCategories?.[0] || "General",
+                experience: p?.workExperience?.length ? `${p.workExperience.length} Year(s)` : "Fresher",
+                location: p?.district ? `${p.district}, ${p.state ?? ""}` : (p?.address || "India"),
+                skills: p?.skills?.length ? p.skills : ["Verified Applicant"],
+                verifiedBadge: "SDTech Verified Applicant",
+                education: p?.educationDetails?.professionalCourse?.name || p?.educationDetails?.intermediate?.schoolName || "Graduation",
+                availability: p?.noticePeriod || "Immediate Joiner",
+                email: u.email,
+                phone: p?.phone || u.phone || "Not provided",
+                resumeUrl: p?.resumeUrl || "#",
+                certificates: p?.experienceCertificatesUrl ? [{ title: "Experience Certificate", issuer: "Previous Employer", date: "Verified", link: p.experienceCertificatesUrl }] : [],
+                languages: p?.languages || ["English", "Hindi"],
+                expectedSalary: p?.expectedSalary || "Negotiable"
+            };
+        });
+        res.status(200).json({
+            success: true,
+            candidates,
+            total: totalUsers,
+            page: pageNum,
+            pages: Math.ceil(totalUsers / limitNum),
+            directJobpost: true,
+        });
+    }
+    catch (error) {
+        console.error("getAgencyCandidates error:", error);
+        res.status(500).json({ success: false, message: error.message || "Failed to fetch candidates" });
+    }
+};
+exports.getAgencyCandidates = getAgencyCandidates;
 // GET /api/agency/stats
 const getAgencyStats = async (req, res) => {
     try {

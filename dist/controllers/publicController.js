@@ -21,12 +21,13 @@ const seedDefaultCourses = async () => { };
 const getPublicJobs = async (req, res) => {
     try {
         const { search, category, jobType, isFeatured, page = "1", limit = "12" } = req.query;
-        const filter = { status: "Active" };
+        // Fetch active public jobs (case-insensitive Active status)
+        const filter = { status: { $regex: /^active$/i } };
         if (category) {
             filter.category = category;
         }
         if (jobType) {
-            filter.jobType = jobType;
+            filter.jobType = { $regex: new RegExp(`^${jobType}$`, "i") };
         }
         if (isFeatured === "true") {
             filter.isFeatured = true;

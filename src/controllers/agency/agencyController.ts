@@ -173,15 +173,60 @@ export const getAgencyCandidates = async (req: AuthRequest, res: Response): Prom
     const limitNum = Math.min(100, Math.max(1, parseInt(limit)));
     const skip = (pageNum - 1) * limitNum;
 
-    // Fetch active jobseeker users from database
-    const userFilter: Record<string, any> = { userType: "jobseeker", status: "active" };
+    let matchingUserIds: any[] | null = null;
 
-    if (search) {
-      userFilter.$or = [
-        { name: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
-        { phone: { $regex: search, $options: "i" } },
-      ];
+    if (search || category) {
+      const profileFilter: Record<string, any> = {};
+      const profileOrConditions: any[] = [];
+
+      if (search) {
+        profileOrConditions.push(
+          { skills: { $regex: search, $options: "i" } },
+          { jobCategories: { $regex: search, $options: "i" } },
+          { headline: { $regex: search, $options: "i" } },
+          { firstName: { $regex: search, $options: "i" } },
+          { lastName: { $regex: search, $options: "i" } },
+          { district: { $regex: search, $options: "i" } },
+          { state: { $regex: search, $options: "i" } },
+          { "educationDetails.professionalCourse.name": { $regex: search, $options: "i" } },
+          { "educationDetails.diploma.name": { $regex: search, $options: "i" } }
+        );
+      }
+
+      if (category && category !== "All") {
+        profileFilter.jobCategories = { $regex: category, $options: "i" };
+      }
+
+      if (profileOrConditions.length > 0) {
+        profileFilter.$or = profileOrConditions;
+      }
+
+      // Find profiles matching skill/category/headline/name
+      const matchedProfiles = await JobseekerProfile.find(profileFilter).select("user").lean();
+      const profileUserIds = matchedProfiles.map((p) => p.user);
+
+      // Also search User model for name/email/phone match if search string provided
+      let directUserIds: any[] = [];
+      if (search) {
+        const directUsers = await User.find({
+          userType: "jobseeker",
+          status: "active",
+          $or: [
+            { name: { $regex: search, $options: "i" } },
+            { email: { $regex: search, $options: "i" } },
+            { phone: { $regex: search, $options: "i" } },
+          ],
+        }).select("_id").lean();
+        directUserIds = directUsers.map((u) => u._id);
+      }
+
+      // Combine user IDs from profile search and user model search
+      matchingUserIds = Array.from(new Set([...profileUserIds.map(String), ...directUserIds.map(String)]));
+    }
+
+    const userFilter: Record<string, any> = { userType: "jobseeker", status: "active" };
+    if (matchingUserIds !== null) {
+      userFilter._id = { $in: matchingUserIds };
     }
 
     const [jobseekers, totalUsers] = await Promise.all([

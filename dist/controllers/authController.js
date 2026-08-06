@@ -254,7 +254,7 @@ const login = async (req, res) => {
         }
         const user = await User_1.default.findOne({ email }).select("+password");
         if (!user) {
-            res.status(401).json({ success: false, message: "Invalid credentials" });
+            res.status(404).json({ success: false, message: "Account not found with this email address" });
             return;
         }
         // Enforce portal match — prevents a student logging into the agency portal
@@ -287,7 +287,7 @@ const login = async (req, res) => {
         }
         const isMatch = await user.comparePassword(password);
         if (!isMatch) {
-            res.status(401).json({ success: false, message: "Invalid credentials" });
+            res.status(401).json({ success: false, message: "Incorrect password" });
             return;
         }
         const adminRoleId = user.userType === "admin" && user.adminRole
@@ -348,6 +348,7 @@ const login = async (req, res) => {
                 adminRole: adminRoleName,
                 permissions,
                 status: user.status,
+                directJobpost: user.directJobpost ?? false,
                 ...(registrationStep !== undefined && { registrationStep }),
                 ...(registrationCompleted !== undefined && { registrationCompleted }),
             },
@@ -425,6 +426,7 @@ const getMe = async (req, res) => {
                 adminRole: adminRoleName,
                 permissions,
                 status: user.status,
+                directJobpost: user.directJobpost ?? false,
                 createdAt: user.createdAt,
                 orgId,
                 ...(registrationStep !== undefined && { registrationStep }),

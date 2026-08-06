@@ -472,8 +472,8 @@ export const updateUser = async (
       }
     }
 
-    if (directJobpost !== undefined && user.userType === "agency") {
-      (user as any).directJobpost = !!directJobpost;
+    if (directJobpost !== undefined) {
+      user.directJobpost = !!directJobpost;
     }
 
     await user.save();

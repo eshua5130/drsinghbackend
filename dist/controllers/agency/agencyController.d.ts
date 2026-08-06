@@ -2,6 +2,7 @@ import { Response } from "express";
 import { AuthRequest } from "../../types";
 export declare const getAgencyProfile: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const upsertAgencyProfile: (req: AuthRequest, res: Response) => Promise<void>;
+export declare const getAgencyCandidates: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getAgencyStats: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getAgencyJobs: (req: AuthRequest, res: Response) => Promise<void>;
 export declare const getAgencyJobById: (req: AuthRequest, res: Response) => Promise<void>;
