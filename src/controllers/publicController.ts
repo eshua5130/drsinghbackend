@@ -8,6 +8,8 @@ import Testimonial from "../models/Testimonial";
 import Leadership from "../models/Leadership";
 import Certificate from "../models/Certificate";
 import Blog from "../models/Blog";
+import User from "../models/User";
+import JobApplication from "../models/JobApplication";
 
 // Seed default jobs if database is empty
 const seedDefaultJobs = async () => {};
@@ -324,4 +326,39 @@ export const getPaymentInfo = async (req: Request, res: Response): Promise<void>
 export const getQRCodeImage = (req: Request, res: Response): void => {
   const imagePath = path.join(__dirname, "..", "..", "uploads", "axis_bank_qr.png");
   res.sendFile(imagePath);
+};
+
+// ---------------------------------------------------------------------------------------------------------------------
+// GET /api/public/stats
+// ---------------------------------------------------------------------------------------------------------------------
+export const getPublicStats = async (req: Request, res: Response): Promise<void> => {
+  try {
+    const [
+      activeJobs,
+      jobSeekers,
+      agencies,
+      applications,
+      courses
+    ] = await Promise.all([
+      Job.countDocuments({ status: { $regex: /^active$/i } }),
+      User.countDocuments({ userType: "jobseeker", status: "active" }),
+      User.countDocuments({ userType: "agency", status: "active" }),
+      JobApplication.countDocuments(),
+      Course.countDocuments({ status: { $regex: /^active$/i } })
+    ]);
+
+    res.status(200).json({
+      success: true,
+      stats: {
+        activeJobs,
+        jobSeekers,
+        agencies,
+        applications,
+        courses,
+      }
+    });
+  } catch (error: any) {
+    console.error("Error fetching public stats:", error);
+    res.status(500).json({ success: false, message: "Failed to fetch public stats" });
+  }
 };
